@@ -1,0 +1,207 @@
+{
+  "commit": "2f75bdf6a1e3d8be14b17a36b4755d8e75ff7c71",
+  "seed": 20261106,
+  "numpy": "2.5.1",
+  "seconds": 187.50715112686157,
+  "checks": {
+    "C1 factor sum q = k (r=0)": {
+      "ok": true,
+      "defect": 4.440892098500626e-16
+    },
+    "C9 factor vs MC (r=0)": {
+      "ok": true,
+      "max_err": 0.0007452312096583591,
+      "se": 0.0003511889127163257
+    },
+    "C15 package vs independent reference (r=0)": {
+      "ok": true,
+      "max_diff": 6.185304398775848e-06
+    },
+    "C1 factor sum q = k (r=1)": {
+      "ok": true,
+      "defect": 4.440892098500626e-16
+    },
+    "C9 factor vs MC (r=1)": {
+      "ok": true,
+      "max_err": 0.00034004495976808213,
+      "se": 0.00034946943392359084
+    },
+    "C15 package vs independent reference (r=1)": {
+      "ok": true,
+      "max_diff": 1.613686169321671e-05
+    },
+    "C1 factor sum q = k (r=2)": {
+      "ok": true,
+      "defect": 0.0
+    },
+    "C9 factor vs MC (r=2)": {
+      "ok": true,
+      "max_err": 0.00046116740641066745,
+      "se": 0.0003534203094006837
+    },
+    "C15 package vs independent reference (r=2)": {
+      "ok": true,
+      "max_diff": 5.979720370241637e-05
+    },
+    "C2 factor k=1 equals win probabilities": {
+      "ok": true,
+      "max_diff": 2.7755575615628914e-16
+    },
+    "C3 factor k=n-1 equals 1 - P(minimum)": {
+      "ok": true,
+      "max_diff": 4.440892098500626e-16
+    },
+    "C4 rank marginals nonnegative, doubly stochastic": {
+      "ok": true,
+      "min_entry": 0.0011424779110867824,
+      "row_defect": 0.0,
+      "col_defect": 6.661338147750939e-16
+    },
+    "C5 exchangeable q = k/n": {
+      "ok": true,
+      "max_diff": 5.551115123125783e-17
+    },
+    "C6 translation / scaling invariance": {
+      "ok": true,
+      "translate": 1.1102230246251565e-16,
+      "scale": 2.9976021664879227e-15
+    },
+    "C7 centering B -> PB": {
+      "ok": true,
+      "max_diff": 0.0
+    },
+    "C8 n=2 closed form": {
+      "ok": true,
+      "diff": 0.0
+    },
+    "C10 Jacobian Laplacian, PSD, FD (k=1)": {
+      "ok": true,
+      "asym": 1.3877787807814457e-17,
+      "rowsum": 2.7755575615628914e-17,
+      "min_eig": 5.768817720151741e-17,
+      "fd_err": 1.5739098219169634e-10
+    },
+    "C10 Jacobian Laplacian, PSD, FD (k=3)": {
+      "ok": true,
+      "asym": 1.3877787807814457e-17,
+      "rowsum": 1.3877787807814457e-16,
+      "min_eig": 1.9761629480092934e-16,
+      "fd_err": 2.6158940985565593e-10
+    },
+    "C10b q = grad E[sum of top k] (MC, CRN)": {
+      "ok": true,
+      "max_diff": 0.0009535825594218506
+    },
+    "C12 set likelihoods sum to 1": {
+      "ok": true,
+      "defect": 2.850074129878699e-05
+    },
+    "C12 set likelihoods marginalize to q": {
+      "ok": true,
+      "max_diff": 2.6796819117103077e-05
+    },
+    "C12 set likelihoods vs MC": {
+      "ok": true,
+      "max_err": 0.00030503410183063684,
+      "se": 0.00023744291631648017
+    },
+    "C13 orderings of A sum to P(S=A)": {
+      "ok": true,
+      "diff": 5.65117806314297e-06
+    },
+    "C13 ordered likelihood vs MC": {
+      "ok": true,
+      "err": 3.126592430472211e-05,
+      "se": 0.00012104627770763958
+    },
+    "C2 chain k=1 equals chain argmax (phi=0.0)": {
+      "ok": true,
+      "max_diff": 0.0
+    },
+    "C1 chain sum q = k (phi=0.0)": {
+      "ok": true,
+      "defect": 0.000800622310200616
+    },
+    "C9 chain vs MC (phi=0.0)": {
+      "ok": true,
+      "max_err": 0.0005760388943875927,
+      "se": 0.0003907329309438865
+    },
+    "C5 chain i.i.d. q = k/n": {
+      "ok": true,
+      "max_diff": 5.003889438759401e-05
+    },
+    "C11 chain 3rd-largest cdf vs MC (phi=0.0)": {
+      "ok": true,
+      "max_err": 0.00013717468695895185
+    },
+    "C2 chain k=1 equals chain argmax (phi=0.5)": {
+      "ok": true,
+      "max_diff": 0.0
+    },
+    "C1 chain sum q = k (phi=0.5)": {
+      "ok": true,
+      "defect": 0.0009261717451729545
+    },
+    "C9 chain vs MC (phi=0.5)": {
+      "ok": true,
+      "max_err": 0.0009308210218904878,
+      "se": 0.00040073163528226715
+    },
+    "C11 chain 3rd-largest cdf vs MC (phi=0.5)": {
+      "ok": true,
+      "max_err": 0.0003679649556549147
+    },
+    "C2 chain k=1 equals chain argmax (phi=0.9)": {
+      "ok": true,
+      "max_diff": 0.0
+    },
+    "C1 chain sum q = k (phi=0.9)": {
+      "ok": true,
+      "defect": 0.0024216658645572764
+    },
+    "C9 chain vs MC (phi=0.9)": {
+      "ok": true,
+      "max_err": 0.0006406896892357794,
+      "se": 0.00043139279522843216
+    },
+    "C11 chain 3rd-largest cdf vs MC (phi=0.9)": {
+      "ok": true,
+      "max_err": 0.00023075545043882428
+    },
+    "C14 chain lattice convergence (mass defect)": {
+      "ok": true,
+      "defect_150": 0.009736352393082015,
+      "defect_300": 0.0024216658645572764,
+      "defect_600": 0.0006036325317007041,
+      "order_1": 2.007381565956096,
+      "order_2": 2.0042573547310987
+    },
+    "C17 expected prizes = grad Phi_c (MC, CRN)": {
+      "ok": true,
+      "max_diff": 0.05861010423380009,
+      "total": 145.0
+    },
+    "C17 Hessian = sum (c_k - c_k+1) J^(k), PSD": {
+      "ok": true,
+      "fd_err": 1.4818244409298131e-08,
+      "min_eig": 8.444283974087874e-15,
+      "second_eig": 3.8215271580947094
+    },
+    "C17 gradient monotone on random pairs": {
+      "ok": true,
+      "min_inner": 6.307379628502799
+    },
+    "C17 increasing schedule has negative curvature": {
+      "ok": true,
+      "min_eig": -45.58135353220975
+    },
+    "C17 calibration recovers m from 20 starts": {
+      "ok": true,
+      "worst_err": 4.1570680231473034e-10,
+      "max_iters": 8.0,
+      "median_iters": 7.0
+    }
+  },
+  "all_pass": true
+}
