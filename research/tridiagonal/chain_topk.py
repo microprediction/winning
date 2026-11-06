@@ -45,17 +45,35 @@ def _step_counts(M, below):
     return out
 
 
-def chain_topk(m1, s1, a, b, c, k, L=400, lo=None, hi=None):
+def observed_counts(values, k, L, lo, hi):
+    """Count law over the lattice thresholds, (k+1, L), of values outside
+    the chain (days already seen) above the chain value in each cell. The
+    chain value is spread over its cell, so a fixed value v counts as
+    above it with weight equal to the share of the cell below v."""
+    s = np.linspace(lo, hi, L)
+    ds = s[1] - s[0]
+    P = np.zeros((k + 1, L))
+    P[0] = 1.0
+    for v in np.atleast_1d(values):
+        above = np.clip((v - (s - ds / 2)) / ds, 0.0, 1.0)
+        P = _step_counts(P, 1.0 - above)
+    return P
+
+
+def chain_topk(m1, s1, a, b, c, k, L=400, lo=None, hi=None, start=None):
+    """start: optional (k+1, L) law of the count of values outside the
+    chain above each lattice value (observed_counts); it is the starting
+    count of the forward pass."""
     n, s, pi1, T = _setup(m1, s1, a, b, c, L, lo, hi)
     below = np.tril(np.ones((L, L)), -1) + 0.5 * np.eye(L)   # [thr, x]
     diag = np.arange(L)
     K = k + 1                       # counts 0..k-1 and "k or more"
 
     # forward: A[t, c, thr] = P(c of X_<t above u_thr, X_t in cell thr)
+    P0 = np.eye(K, L)[:, :1].repeat(L, 1) if start is None else start
     A = np.zeros((n, K, L))
-    A[0, 0] = pi1
-    M = np.zeros((K, L, L))
-    M[0] = pi1[None, :]
+    A[0] = P0 * pi1
+    M = P0[:, :, None] * pi1[None, None, :]
     M = _step_counts(M, below)                       # X_1 placed
     for t in range(1, n):
         nxt = M @ T[t - 1]                           # (K, thr, x)

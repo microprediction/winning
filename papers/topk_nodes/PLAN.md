@@ -90,17 +90,20 @@ C16 Linear functionals: gradient = sum_k w_k J^(k) by finite differences; Phi co
     win-only case matches the package's win calibration.
 C15 Independent implementation: own numpy factor top-k vs the package.
 
-## Applications (choose by cost)
+## Applications (user, 2026-11-06: no horses, no tennis; new examples, post-processing)
 
-A1  Slate propensities for multiple-play Thompson sampling on the correlated factor bandit
-    of the win-nodes paper: computed q vs MP-TS frequencies; marginal approximations' error.
-A2  Top-m selection in a simulation study (CRN posterior): stop when P(S = A) for the
-    current top-m set A reaches 1 - delta, using E1. Compare with a marginal rule.
-A3  Tennis: probability that each season is among a player's three best (chain, Q1), from
-    the same career posteriors as the win-nodes paper.
-
-A4  Calibration to combined win/place/show prices (R8): synthetic field with factor
-    correlation; real place/show market data if any is in the repo.
+A1  Slate propensities for multiple-play Thompson sampling on a correlated factor bandit:
+    computed q vs MP-TS frequencies; marginal approximations' error.
+A2  Points-based leaderboards (factor + prize schedule, R8): tasks award points by rank
+    (e.g. 10/5/2), averaged over seeds; each task evaluates a subset of models; models of
+    one family share a factor. Average points = expected prizes; recover skills theta
+    (m_task = A_task theta) by the convex program across all tasks. Compare win-only
+    vs points schedule under price noise; several starts.
+A3  Coincident-peak demand charges (chain): tariffs bill load in the season's k highest-
+    demand intervals (UK Triads, ERCOT 4CP motivate; stylized here). From an AR/Kalman
+    forecast posterior of daily peak demand, P(day t is a charging day) by chain top-k;
+    expected saving from curtailing day t = rate x kW x q_t (linear functional).
+A4  Top-m selection stopping on a CRN posterior using the set likelihood E1 (optional).
 
 ## Order of work
 
