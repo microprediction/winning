@@ -154,24 +154,28 @@ log-odds error across those prices (KL of the fit):
 ### 4.6 EP with log-odds projection (`ep_logodds.py`)
 
 Each site update fits KL plus log-odds of the tilted distribution's 28 prices.
+The fits run on a stride-2 sub-grid and are scored on the full grid; the r = 0
+sub-grid runs reproduce full-grid runs to three decimals. Sweep 1 → 6, with
+the worst log-odds error over the 28 prices, then KL:
 
-The r = 0 results are done. Worst log-odds error over sweeps 1 → 6:
+| seed | r = 0 | r = 1 | r = 2 |
+|---|---|---|---|
+| 1 | 1.36 → 0.08, KL 0.72 | 1.02 → 0.04, KL 0.003 | 0.46 → 0.02, KL 0.001 |
+| 2 | 2.25 → 0.45, KL 0.59 | 1.46 → 0.20, KL 0.28 | 1.16 → 0.05, KL 0.004 |
+| 3 | 2.36 → 0.99, KL 0.47 | 2.15 → 0.71, KL 0.39 | 1.07 → 0.39, KL 0.28 |
 
-| seed | log-odds error | final KL |
-|---|---|---|
-| 1 | 1.36 → 0.08 | 0.72 |
-| 2 | 2.25 → 0.45 | 0.59 |
-| 3 | 2.36 → 0.99 | 0.47 |
-
-- **Better prices:** errors are much better than moment-matching EP (2–3) and
-  don't blow up.
-- **Worse shape:** KL is worse than moment-matching EP (0.17–0.33).
-- **Not optimal:** matching race by race doesn't reach the best global log-odds
-  Gaussian (0.03–0.22).
-
-*r = 1, 2: pending.* These fits run on a stride-2 sub-grid and are scored on
-the full grid. The r = 0 sub-grid runs reproduce the full-grid runs to three
-decimals.
+- **r = 2, seeds 1 and 2:** shape and prices are both right. KL is at the
+  floor (0.001–0.004) and log-odds errors are 0.02–0.05, the same as fitting
+  the exact posterior directly.
+- **r = 0:** prices improve and the shape suffers. That is the trade a Gaussian
+  can't avoid.
+- **Seed 3:** stuck for every r. With r = 2 it ends at KL 0.28, worse than
+  KL-EP (0.115). Its first sweep already lands somewhere other than the KL
+  filter (0.35 vs 0.20). This is the same local-optimum problem as before, made
+  worse by the extra objective: fitting needs better initialisation or
+  multi-start.
+- **Caveat on comparability:** the KL-EP runs (4.4) recorded only 4-rider
+  prices, so the 28-price log-odds comparison against KL-EP is indirect.
 
 ## 5. What this suggests for the network part
 
