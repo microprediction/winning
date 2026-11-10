@@ -24,3 +24,10 @@ Paths inside the scripts assume they are run from this directory.
   is within 0.001-0.003 of the exact posterior. Worst-rider relative win error
   0.52/0.33/0.16 -> 0.26/0.21/0.12; absolute win errors (0.004-0.012) and
   predictive log-likelihood show no clear separation.
+- `fixed_lag.py` -> `results/lag/`: the same r = 0, 1, 2 filters re-projected
+  each race from an anchor belief times the exact likelihoods of the last W
+  races (W = 4, 8; prior sd 3, same schedules and outcomes as skew_filter.py).
+  Week 40, r = 2 filter KL at drift 0 / 0.1 / 0.25: W=0 0.117/0.045/0.007,
+  W=8 0.115/0.039/0.004 (best member 0.003/0.001/0.001). The window barely
+  helps without drift: the gap is error from the earliest races, frozen into
+  the anchor, which only drift (or revisiting all sites, i.e. EP) removes.
