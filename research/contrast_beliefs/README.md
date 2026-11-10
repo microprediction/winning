@@ -33,7 +33,7 @@ Paths inside the scripts assume they are run from this directory.
   the anchor, which only drift (or revisiting all sites, i.e. EP) removes.
 - `logodds_fit.py` -> `results/logodds/`: the exact static posterior (prior
   sd 3, 40 weeks) fitted by KL alone vs KL + sum of squared log-odds errors on
-  all 22 sub-race win prices. KL fits leave worst log-odds errors of 2.0-3.0
+  all 28 sub-race win prices. KL fits leave worst log-odds errors of 2.0-3.0
   (Gaussian), up to 2.8 (r = 1), up to 2.4 (r = 2, seed 3). Log-odds fits:
   0.03-0.22, 0.003-0.07, 0.003-0.06, at KL cost about +0.0-0.18. With r = 2
   both objectives agree except where the KL fit is stuck (seed 3).

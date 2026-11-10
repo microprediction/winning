@@ -3,7 +3,7 @@
 For the exact static posterior (ep_grid.py schedules, 40 weeks), fit
 Gaussian x r probit factors two ways: KL(p || q) alone, and KL plus
 LAM x sum of squared log-odds errors of the win probabilities in every
-sub-race (all 4, all triples, all pairs; 22 prices). Report KL and the
+sub-race (all 4, all triples, all pairs; 28 prices). Report KL and the
 worst relative and log-odds price errors of each fit.
 """
 import sys, json, itertools, numpy as np
