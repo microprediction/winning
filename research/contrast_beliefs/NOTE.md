@@ -1,0 +1,216 @@
+# Beliefs in contrast space: skew factors, EP and log-odds matching
+
+Research note, 2026-11-10. Draft for reading; the scripts and raw results are
+in this folder.
+
+## Summary
+
+Race results only inform contrasts between competitors. The exact posterior is
+a Gaussian prior times a product of finishing-order likelihoods, each a
+function of k − 1 contrasts.
+
+We tested a belief family that keeps that structure cheaply: **a Gaussian times
+a few probit factors Φ(a·u + b) in contrast space**. The test was a 4-rider,
+weekly-race schedule ("cycling") with an exact grid reference. Findings:
+
+1. The exact posterior's non-Gaussianity is bounded and concentrates into one or
+   two directions. With two factors the best family member is within KL
+   0.001–0.003 of the exact posterior.
+2. Filtering race by race, with a projection after each race, freezes in the
+   error from the earliest races. Drift washes it out; without drift, revisiting
+   every race (EP) is needed.
+3. **How we project matters as much as which family we use.** Projection by
+   moments or KL can misprice outsiders by 7–20× (log-odds error 2–3), even when
+   the shape fit is good. Projecting by KL plus squared log-odds errors of win
+   prices fixes this at little cost in shape.
+
+## 1. Where this came from
+
+The nightly ratings check failed on `update_winner_full` / `update_order_full`
+at K = 4. With the factor, the dense belief update is a 4-D integral on a fixed
+2^10 Sobol cloud. Its variance error is 5–9% median across cloud orientations,
+amplified by the prior-to-posterior variance ratio.
+
+That is an accuracy limit of the method, not a regression. It is now documented
+as an EXPECTED_APPROX band (PR #1037). It raised the broader question of what
+family beliefs should live in and how they should be updated.
+
+## 2. Exact structure
+
+Write abilities s and contrasts u = Q′s, with Q an orthonormal basis of the
+sum-zero space. A race's likelihood depends on s only through its runners'
+contrasts, so:
+
+- **The posterior lives in contrast space.** After races r = 1..R it is
+  prior(u) × Π_r L_r(C_r u). The common mode is untouched.
+- **Each race is a few probit-like factors.** A 2-runner race is exactly one
+  probit factor Φ(c·u/√2). A k-runner order is a probit-like function of k − 1
+  adjacent contrasts. For a single race, the precision over performances is
+  exactly tridiagonal in finishing order.
+- **The exact family is closed but grows.** Gaussian × probit factors is the
+  unified skew-normal (SUN; Arellano-Valle & Azzalini 2006). Its latent
+  dimension grows by k − 1 per race (cf. Durante 2019 for probit regression).
+  The question was whether that growth is real in practice.
+
+## 3. The belief family
+
+q(u) ∝ N(u; m, P⁻¹) × Π_{j=1..r} Φ(a_j·u + b_j)
+
+- **r = 0** is the Gaussian.
+- **r = 1** is a skew-normal.
+- **r = 2** gives two skew directions.
+
+Parameters: the mean and precision plus r(n_contrasts + 1). Updating means
+projecting (prior or cavity) × race likelihood back into the family.
+
+## 4. Experiments
+
+Common setup:
+
+- **Schedule:** n = 4 riders. Each week each rider starts with probability ½;
+  starters split into disjoint races of at most 3. Abilities follow a random
+  walk with drift d.
+- **Reference:** an exact posterior on a 96³ grid over the 3 contrast
+  dimensions.
+- **Runs:** 40 weeks (28–32 races), 3 seeds, prior sd 1 and 3.
+
+Prior sd 1 is easy throughout: everything is within KL 0.02 and price errors
+are a few percent. The tables are for prior sd 3, the hard case.
+
+### 4.1 Non-Gaussianity stays bounded (`cycling_grid.py`)
+
+- **Shape:** the exact posterior's KL to its own moment-matched Gaussian stays
+  at 0.05–0.16 through week 40 instead of growing. Drift shrinks it.
+- **Direction:** the share of the third cumulant held by one direction rises
+  from about 0.4–0.6 to 0.67–0.93. Skew concentrates rather than spreading.
+- **Gaussian filter:** the moment-matched filter drifts to KL 0.12–0.65 from
+  the exact posterior, well beyond the 0.05–0.16 floor. Its worst relative
+  win-probability error reaches 0.5 on outsiders.
+
+### 4.2 Filtering in the family (`skew_filter.py`)
+
+Projection by KL after each race and drift step. Week 40, drift 0 / 0.1 / 0.25:
+
+| | r = 0 | r = 1 | r = 2 |
+|---|---|---|---|
+| filter KL from exact | 0.65 / 0.33 / 0.12 | 0.26 / 0.086 / 0.11 | 0.12 / 0.045 / 0.007 |
+| best family member | 0.16 / 0.095 / 0.052 | 0.069 / 0.007 / 0.052 | 0.003 / 0.001 / 0.001 |
+
+The family can hold the posterior; the one-pass filter loses most of that.
+
+### 4.3 Fixed-lag re-projection (`fixed_lag.py`)
+
+After each race, re-project from an anchor belief times the exact likelihoods
+of the last W races. For r = 2, W = 8 moves week-40 KL only from
+0.117 / 0.045 / 0.007 to 0.115 / 0.039 / 0.004.
+
+The lost accuracy comes from the earliest races, when the posterior is most
+non-Gaussian and gets folded into the anchor. Only drift erodes it.
+
+### 4.4 EP (`ep_grid.py`, static abilities)
+
+Each race keeps a site, the ratio of its projected update to the cavity. Sweep 1
+is the filter; sweeps 2–6 are damped by ½. KL from exact, sweep 1 → 6, with the
+best family member in brackets:
+
+| seed | r = 0 | r = 1 | r = 2 |
+|---|---|---|---|
+| 1 | 0.65 → 0.17 (0.09) | 0.26 → 0.003 (0.003) | 0.019 → 0.001 (0.002) |
+| 2 | 0.45 → 0.24 (0.16) | 0.18 → 0.097 (0.090) | 0.117 → 0.003 (0.003) |
+| 3 | 0.79 → 0.33 (0.22) | 0.53 → 0.21 (0.14) | 0.196 → 0.115 (0.075) |
+
+EP removes the frozen-in error, and with r = 2 usually reaches the floor. Seed
+3 stalls, apparently in a local optimum of the fit.
+
+The prices are another matter. The worst relative error of a 4-rider win price
+after sweep 6:
+
+| seed | r = 0 | r = 1 | r = 2 |
+|---|---|---|---|
+| 1 | 1.3 | 0.02 | 0.02 |
+| 2 | 2.3 | 0.62 | 0.17 |
+| 3 | 3.3 | 3.0 | 0.58 |
+
+The one-pass filter had 0.4–0.6. **Gaussian EP improves KL while making
+outsider prices worse.**
+
+### 4.5 The projection objective (`logodds_fit.py`)
+
+Fit the family directly to the exact posterior, by KL alone and by KL plus
+Σ (log-odds error)² over all 28 sub-race win prices. Shown is the worst
+log-odds error across those prices (KL of the fit):
+
+| | KL fit | log-odds fit |
+|---|---|---|
+| r = 0 | 2.0–3.0 (0.09–0.21) | 0.03–0.22 (0.26–0.33) |
+| r = 1 | 0.03–2.8 | 0.003–0.07 |
+| r = 2 | 0.01–2.4 | 0.003–0.06 |
+
+- **Gaussian:** even the KL-best Gaussian misprices some sub-race outsider by
+  7–20×. The log-odds fit gives up some shape to get prices right.
+- **r = 2:** the two objectives agree, except where the KL fit is stuck
+  (seed 3, error 2.4).
+
+### 4.6 EP with log-odds projection (`ep_logodds.py`)
+
+Each site update fits KL plus log-odds of the tilted distribution's 28 prices.
+
+The r = 0 results are done. Worst log-odds error over sweeps 1 → 6:
+
+| seed | log-odds error | final KL |
+|---|---|---|
+| 1 | 1.36 → 0.08 | 0.72 |
+| 2 | 2.25 → 0.45 | 0.59 |
+| 3 | 2.36 → 0.99 | 0.47 |
+
+- **Better prices:** errors are much better than moment-matching EP (2–3) and
+  don't blow up.
+- **Worse shape:** KL is worse than moment-matching EP (0.17–0.33).
+- **Not optimal:** matching race by race doesn't reach the best global log-odds
+  Gaussian (0.03–0.22).
+
+*r = 1, 2: pending.* These fits run on a stride-2 sub-grid and are scored on
+the full grid. The r = 0 sub-grid runs reproduce the full-grid runs to three
+decimals.
+
+## 5. What this suggests for the network part
+
+Tentative; n = 4 only.
+
+- **Belief:** Gaussian × a few probit factors over contrasts. It is intuitive,
+  cheap and nearly closed in practice.
+- **Sites:** each race contributes about k − 1 probit-like factors on adjacent
+  contrasts. That is exact structure, not an approximation.
+- **Updating by regime:**
+  - With drift, a fixed-lag window is enough; old sites fold into the anchor.
+  - With static or slow abilities, run EP sweeps over stored sites.
+- **Projection:** KL plus log-odds of win prices, never moments alone. For
+  large fields, match the race's own sub-races plus a small fixed reference
+  set.
+- **Compression (untested):** merge sites whose factor directions align.
+  Schur damping (γ) is the knob for how much cross-contrast coupling survives a
+  merge.
+- **When to stay Gaussian:** an informative prior relative to race noise (prior
+  sd 1 here). The factors earn their keep under vague priors and for longshot
+  prices.
+
+## 6. Open questions
+
+- **Scale:** n > 4 needs a sampling reference instead of a grid. Do one or two
+  directions still suffice?
+- **Cost:** fits are cheap on a grid but need a grid-free form (SUN moments or
+  quadrature along factor directions) for real use.
+- **Local optima:** factor fits get stuck (seed 3); multi-start or an
+  initialisation from the latest race's factors may help.
+- **Evidence base:** 3 seeds, one schedule shape. The sd-3 grid is coarse late
+  on (about 3 points per posterior sd).
+- **EP with drift** (smoothing) was not tested.
+
+## References
+
+- R. B. Arellano-Valle and A. Azzalini (2006), On the unification of families
+  of skew-normal distributions, *Scand. J. Stat.*
+- D. Durante (2019), Conjugate Bayes for probit regression via unified
+  skew-normal distributions, *Biometrika*.
+- T. P. Minka (2001), Expectation propagation for approximate Bayesian inference,
+  *UAI*.
