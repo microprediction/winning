@@ -16,3 +16,11 @@ Paths inside the scripts assume they are run from this directory.
   with the best Gaussian (moment-matched) filter: non-Gaussianity of the exact
   posterior, its third-cumulant rank-1 share, win-probability errors and
   predictive log-likelihood.
+- `skew_filter.py` -> `results/skew/` (summary: `summarise_skew.py`): the same
+  schedule with beliefs held as Gaussian x r probit factors in contrast space,
+  projected by KL after each race and drift step (r = 0 is the Gaussian filter).
+  Prior sd 3, week 40, median of 3 seeds: filter KL from exact 0.65/0.33/0.12
+  (r = 0) vs 0.12/0.045/0.007 (r = 2) at drift 0/0.1/0.25; the best r = 2 member
+  is within 0.001-0.003 of the exact posterior. Worst-rider relative win error
+  0.52/0.33/0.16 -> 0.26/0.21/0.12; absolute win errors (0.004-0.012) and
+  predictive log-likelihood show no clear separation.
