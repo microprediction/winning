@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beliefs in Contrast Space</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,650&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single reading column (~68ch) for a research note; wide tables scroll inside their own boxes. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1d2430;
+  --muted: #5a6475;
+  --rule: #d8dde6;
+  --accent: #2f5d8a;
+  --accent-soft: #e4ecf5;
+  --good: #2e7a52;
+  --warn: #9a5b12;
+  --warn-soft: #f6ead9;
+  --display: "Literata", Georgia, "Times New Roman", serif;
+  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161d; --surface: #1a2029; --fg: #e3e7ee; --muted: #9aa4b4; --rule: #2d3542;
+    --accent: #8db4dc; --accent-soft: #1f2d3d; --good: #7cc79f; --warn: #e0a85c; --warn-soft: #33281a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #1a2029; --fg: #e3e7ee; --muted: #9aa4b4; --rule: #2d3542;
+  --accent: #8db4dc; --accent-soft: #1f2d3d; --good: #7cc79f; --warn: #e0a85c; --warn-soft: #33281a;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font: 17px/1.6 var(--body); }
+.wrap { max-width: 44rem; margin: 0 auto; padding-inline: 20px; padding-block: 48px 72px; }
+header { display: grid; gap: 10px; margin-bottom: 36px; padding-bottom: 24px; border-bottom: 1px solid var(--rule); }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 650 clamp(1.9rem, 5vw, 2.6rem)/1.15 var(--display); margin: 0; text-wrap: balance; }
+.formula { font: 500 1.05rem/1.4 var(--display); color: var(--accent); margin: 4px 0 0; }
+h2 { font: 650 1.45rem/1.25 var(--display); margin: 44px 0 12px; text-wrap: balance; }
+h3 { font: 600 1.08rem/1.3 var(--body); margin: 30px 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+h3 code { font-size: .8rem; color: var(--muted); font-weight: 400; }
+p, li { margin: 0 0 12px; }
+ul, ol { padding-left: 1.3rem; margin: 0 0 14px; }
+code { font: .86em var(--mono); }
+.math { font-family: var(--display); font-style: italic; white-space: nowrap; }
+.key { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 18px 22px 8px; margin: 18px 0; }
+.key ol li::marker { color: var(--accent); font-weight: 600; }
+.display-eq { font: 500 1.15rem/1.5 var(--display); text-align: center; padding: 14px 8px; margin: 14px 0; background: var(--accent-soft); border-radius: 4px; overflow-x: auto; }
+.tbl { overflow-x: auto; margin: 14px 0 18px; }
+table { border-collapse: collapse; width: 100%; font-size: .93rem; font-variant-numeric: tabular-nums; }
+th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font: 600 .78rem/1.2 var(--body); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+td.num { font-family: var(--mono); font-size: .85rem; }
+td .best { color: var(--muted); }
+td.bad { color: var(--warn); font-weight: 500; }
+td.ok { color: var(--good); font-weight: 500; }
+.note { color: var(--muted); font-size: .93rem; }
+.pill { font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 4px 7px; border-radius: 3px; background: var(--warn-soft); color: var(--warn); }
+.callout { border-left: 3px solid var(--accent); padding: 4px 0 4px 16px; margin: 16px 0; font-weight: 600; }
+footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: .9rem; color: var(--muted); }
+footer p { margin-bottom: 6px; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 480px) { body { font-size: 16px; } .key { padding: 14px 16px 4px; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">winning · research note · 10 Nov 2026 · draft</span>
+  <h1>Beliefs in contrast space: skew factors, EP and log-odds matching</h1>
+  <p class="formula">q(u) ∝ N(u; m, P⁻¹) · Π<sub>j</sub> Φ(a<sub>j</sub>·u + b<sub>j</sub>)</p>
+</header>
+
+<h2>Summary</h2>
+<p>Race results only inform contrasts between competitors. The exact posterior is a Gaussian prior times a product of finishing-order likelihoods, each a function of <span class="math">k − 1</span> contrasts. We tested a belief family that keeps that structure cheaply: <strong>a Gaussian times a few probit factors in contrast space</strong>. The test bed is a 4-rider, weekly-race schedule with an exact grid reference.</p>
+<div class="key"><ol>
+  <li>The exact posterior's non-Gaussianity is bounded and concentrates into one or two directions. With two factors the best family member is within KL 0.001–0.003 of exact.</li>
+  <li>Filtering race by race, with a projection after each race, freezes in the error from the earliest races. Drift washes it out; without drift, revisiting every race (EP) is needed.</li>
+  <li><strong>How we project matters as much as which family we use.</strong> Projection by moments or KL can misprice outsiders by 7–20× (log-odds error 2–3) even when the shape fit is good. Projecting by KL plus squared log-odds errors of win prices fixes this at little cost in shape.</li>
+</ol></div>
+
+<h2>1. Where this came from</h2>
+<p>The nightly ratings check failed on <code>update_winner_full</code> / <code>update_order_full</code> at K = 4. With the factor, the dense belief update is a 4-D integral on a fixed 2<sup>10</sup> Sobol cloud. Its variance error is 5–9% median across cloud orientations, amplified by the prior-to-posterior variance ratio.</p>
+<p>That is an accuracy limit of the method, not a regression. It is now documented as an EXPECTED_APPROX band (PR #1037, merged). It raised the broader question of what family beliefs should live in and how they should be updated.</p>
+
+<h2>2. Exact structure</h2>
+<p>Write abilities <span class="math">s</span> and contrasts <span class="math">u = Q′s</span>, with <span class="math">Q</span> an orthonormal basis of the sum-zero space. A race's likelihood depends on <span class="math">s</span> only through its runners' contrasts.</p>
+<ul>
+  <li><strong>The posterior lives in contrast space.</strong> After races <span class="math">r = 1..R</span> it is <span class="math">prior(u) · Π<sub>r</sub> L<sub>r</sub>(C<sub>r</sub>u)</span>. The common mode is untouched.</li>
+  <li><strong>Each race is a few probit-like factors.</strong> A 2-runner race is exactly one probit factor <span class="math">Φ(c·u/√2)</span>. A <span class="math">k</span>-runner order is a probit-like function of <span class="math">k − 1</span> adjacent contrasts. For a single race, the precision over performances is exactly tridiagonal in finishing order.</li>
+  <li><strong>The exact family is closed but grows.</strong> Gaussian × probit factors is the unified skew-normal (SUN), whose latent dimension grows by <span class="math">k − 1</span> per race. The question was whether that growth matters in practice.</li>
+</ul>
+
+<h2>3. The belief family</h2>
+<div class="display-eq">q(u) ∝ N(u; m, P⁻¹) · Π<sub>j=1..r</sub> Φ(a<sub>j</sub>·u + b<sub>j</sub>)</div>
+<ul>
+  <li><strong>r = 0</strong> is the Gaussian.</li>
+  <li><strong>r = 1</strong> is a skew-normal.</li>
+  <li><strong>r = 2</strong> gives two skew directions.</li>
+</ul>
+<p>Parameters: the mean and precision plus <span class="math">r(d + 1)</span> for <span class="math">d</span> contrast dimensions. Updating means projecting (prior or cavity) × race likelihood back into the family.</p>
+
+<h2>4. Experiments</h2>
+<p>Common setup:</p>
+<ul>
+  <li><strong>Schedule:</strong> 4 riders. Each week each rider starts with probability ½; starters split into disjoint races of at most 3. Abilities follow a random walk with drift <span class="math">d</span>.</li>
+  <li><strong>Reference:</strong> an exact posterior on a 96³ grid over the 3 contrast dimensions.</li>
+  <li><strong>Runs:</strong> 40 weeks (28–32 races), 3 seeds, prior sd 1 and 3.</li>
+</ul>
+<p>Prior sd 1 is easy throughout: everything is within KL 0.02 and price errors are a few percent. The tables are for prior sd 3, the hard case.</p>
+
+<h3>4.1 Non-Gaussianity stays bounded <code>cycling_grid.py</code></h3>
+<ul>
+  <li><strong>Shape:</strong> the exact posterior's KL to its own moment-matched Gaussian stays at 0.05–0.16 through week 40 instead of growing. Drift shrinks it.</li>
+  <li><strong>Direction:</strong> the share of the third cumulant held by one direction rises from about 0.4–0.6 to 0.67–0.93. Skew concentrates rather than spreading.</li>
+  <li><strong>Gaussian filter:</strong> the moment-matched filter drifts to KL 0.12–0.65 from exact, well beyond the 0.05–0.16 floor. Its worst relative win-probability error reaches 0.5 on outsiders.</li>
+</ul>
+
+<h3>4.2 Filtering in the family <code>skew_filter.py</code></h3>
+<p>Projection by KL after each race and drift step. Week 40, drift 0 / 0.1 / 0.25:</p>
+<div class="tbl"><table>
+  <thead><tr><th></th><th>r = 0</th><th>r = 1</th><th>r = 2</th></tr></thead>
+  <tbody>
+    <tr><td>filter KL from exact</td><td class="num">0.65 / 0.33 / 0.12</td><td class="num">0.26 / 0.086 / 0.11</td><td class="num">0.12 / 0.045 / 0.007</td></tr>
+    <tr><td>best family member</td><td class="num">0.16 / 0.095 / 0.052</td><td class="num">0.069 / 0.007 / 0.052</td><td class="num ok">0.003 / 0.001 / 0.001</td></tr>
+  </tbody>
+</table></div>
+<p>The family can hold the posterior; the one-pass filter loses most of that.</p>
+
+<h3>4.3 Fixed-lag re-projection <code>fixed_lag.py</code></h3>
+<p>After each race, re-project from an anchor belief times the exact likelihoods of the last <span class="math">W</span> races. For r = 2, <span class="math">W = 8</span> moves week-40 KL only from 0.117 / 0.045 / 0.007 to 0.115 / 0.039 / 0.004.</p>
+<p>The lost accuracy comes from the earliest races, when the posterior is most non-Gaussian and gets folded into the anchor. Only drift erodes it.</p>
+
+<h3>4.4 EP with KL projection <code>ep_grid.py</code></h3>
+<p>Static abilities. Each race keeps a site, the ratio of its projected update to the cavity. Sweep 1 is the filter; sweeps 2–6 are damped by ½. KL from exact, sweep 1 → 6, with the best family member in brackets:</p>
+<div class="tbl"><table>
+  <thead><tr><th>seed</th><th>r = 0</th><th>r = 1</th><th>r = 2</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td class="num">0.65 → 0.17 <span class="best">(0.09)</span></td><td class="num">0.26 → 0.003 <span class="best">(0.003)</span></td><td class="num">0.019 → 0.001 <span class="best">(0.002)</span></td></tr>
+    <tr><td>2</td><td class="num">0.45 → 0.24 <span class="best">(0.16)</span></td><td class="num">0.18 → 0.097 <span class="best">(0.090)</span></td><td class="num">0.117 → 0.003 <span class="best">(0.003)</span></td></tr>
+    <tr><td>3</td><td class="num">0.79 → 0.33 <span class="best">(0.22)</span></td><td class="num">0.53 → 0.21 <span class="best">(0.14)</span></td><td class="num">0.196 → 0.115 <span class="best">(0.075)</span></td></tr>
+  </tbody>
+</table></div>
+<p>EP removes the frozen-in error, and with r = 2 usually reaches the floor. Seed 3 stalls, apparently in a local optimum of the fit.</p>
+<p>The prices are another matter. The worst relative error of a 4-rider win price after sweep 6:</p>
+<div class="tbl"><table>
+  <thead><tr><th>seed</th><th>r = 0</th><th>r = 1</th><th>r = 2</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td class="num bad">1.3</td><td class="num ok">0.02</td><td class="num ok">0.02</td></tr>
+    <tr><td>2</td><td class="num bad">2.3</td><td class="num">0.62</td><td class="num">0.17</td></tr>
+    <tr><td>3</td><td class="num bad">3.3</td><td class="num bad">3.0</td><td class="num">0.58</td></tr>
+  </tbody>
+</table></div>
+<p>The one-pass filter had 0.4–0.6.</p>
+<p class="callout">Gaussian EP improves KL while making outsider prices worse.</p>
+
+<h3>4.5 The projection objective <code>logodds_fit.py</code></h3>
+<p>Fit the family directly to the exact posterior, by KL alone and by KL plus Σ (log-odds error)² over all 28 sub-race win prices. Shown is the worst log-odds error across those prices (KL of the fit):</p>
+<div class="tbl"><table>
+  <thead><tr><th></th><th>KL fit</th><th>log-odds fit</th></tr></thead>
+  <tbody>
+    <tr><td>r = 0</td><td class="num bad">2.0–3.0 <span class="best">(0.09–0.21)</span></td><td class="num">0.03–0.22 <span class="best">(0.26–0.33)</span></td></tr>
+    <tr><td>r = 1</td><td class="num">0.03–2.8</td><td class="num ok">0.003–0.07</td></tr>
+    <tr><td>r = 2</td><td class="num">0.01–2.4</td><td class="num ok">0.003–0.06</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Gaussian:</strong> even the KL-best Gaussian misprices some sub-race outsider by 7–20×. The log-odds fit gives up some shape to get prices right.</li>
+  <li><strong>r = 2:</strong> the two objectives agree, except where the KL fit is stuck (seed 3, error 2.4).</li>
+</ul>
+
+<h3>4.6 EP with log-odds projection <code>ep_logodds.py</code></h3>
+<p>Each site update fits KL plus log-odds of the tilted distribution's 28 prices. The fits run on a stride-2 sub-grid and are scored on the full grid; the r = 0 sub-grid runs reproduce full-grid runs to three decimals. Sweep 1 → 6, worst log-odds error over the 28 prices, then the final KL:</p>
+<div class="tbl"><table>
+  <thead><tr><th>seed</th><th>r = 0</th><th>r = 1</th><th>r = 2</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td class="num">1.36 → 0.08 <span class="best">KL 0.72</span></td><td class="num">1.02 → 0.04 <span class="best">KL 0.003</span></td><td class="num ok">0.46 → 0.02 <span class="best">KL 0.001</span></td></tr>
+    <tr><td>2</td><td class="num">2.25 → 0.45 <span class="best">KL 0.59</span></td><td class="num">1.46 → 0.20 <span class="best">KL 0.28</span></td><td class="num ok">1.16 → 0.05 <span class="best">KL 0.004</span></td></tr>
+    <tr><td>3</td><td class="num bad">2.36 → 0.99 <span class="best">KL 0.47</span></td><td class="num bad">2.15 → 0.71 <span class="best">KL 0.39</span></td><td class="num bad">1.07 → 0.39 <span class="best">KL 0.28</span></td></tr>
+  </tbody>
+</table></div>
+<p class="callout">With two factors, log-odds EP gets shape and prices right together on seeds 1 and 2.</p>
+<ul>
+  <li><strong>r = 2, seeds 1 and 2:</strong> KL is at the floor (0.001–0.004) and log-odds errors are 0.02–0.05, the same as fitting the exact posterior directly.</li>
+  <li><strong>r = 0:</strong> prices improve and the shape suffers. That is the trade a Gaussian can't avoid.</li>
+  <li><strong>Seed 3:</strong> stuck for every r. With r = 2 it ends at KL 0.28, worse than KL-EP (0.115). Its first sweep already lands somewhere other than the KL filter (0.35 vs 0.20). This is the same local-optimum problem as before, made worse by the extra objective: fitting needs better initialisation or multi-start.</li>
+  <li><strong>Comparability:</strong> the KL-EP runs recorded only 4-rider prices, so the 28-price log-odds comparison against KL-EP is indirect.</li>
+</ul>
+
+<h3>4.7 Fixing the stall <code>multistart.py</code></h3>
+<p><strong>Diagnosis.</strong> Many-start fits of the exact posterior find the following floors. Seeds 1 and 2 reach 0.0009 and 0.0025 with two factors. Seed 3:</p>
+<div class="tbl"><table>
+  <thead><tr><th>factors</th><th>best KL on seed 3</th></tr></thead>
+  <tbody>
+    <tr><td>2</td><td class="num bad">0.065</td></tr>
+    <tr><td>3</td><td class="num ok">0.0017</td></tr>
+    <tr><td>4</td><td class="num ok">0.0011</td></tr>
+  </tbody>
+</table></div>
+<p>Seed 3's posterior needs three factors; nothing was oscillating or stuck in a bad optimum. A start with the factor weights at exactly zero is a saddle and never leaves the Gaussian.</p>
+<p><strong>Fix.</strong> Run 4 KL sweeps, then 6 log-odds sweeps, with enough factors. Final KL / worst log-odds error / largest per-race parameter move in the last sweep:</p>
+<div class="tbl"><table>
+  <thead><tr><th>seed</th><th>r = 2</th><th>r = 3</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td class="num ok">0.001 / 0.01 / 0.01</td><td class="num ok">0.000 / 0.00 / 0.06</td></tr>
+    <tr><td>2</td><td class="num ok">0.003 / 0.02 / 0.04</td><td class="num"><span class="best">not run</span></td></tr>
+    <tr><td>3</td><td class="num bad">0.26 / 0.38 / 0.18</td><td class="num ok">0.004 / 0.07 / 0.03</td></tr>
+  </tbody>
+</table></div>
+<p class="callout">With enough factors and a KL warm-up, every seed gets shape and prices right, and EP converges without oscillating.</p>
+<ul>
+  <li><strong>Convergence is clean:</strong> per-race movement falls from about 4 to 0.01–0.06.</li>
+  <li><strong>The warm-up matters:</strong> log-odds sweeps from a cold start ended at 0.004–0.28 KL.</li>
+  <li><strong>KL and prices can conflict:</strong> during KL-only sweeps the log-odds error can rise as KL falls (seed 3, r = 3: 0.07 → 0.36). The log-odds sweeps bring it back to 0.07.</li>
+  <li><strong>Consequence:</strong> choose the number of factors adaptively. Add one when a race's local fit cannot absorb that race. Two usually suffice; some histories need three.</li>
+</ul>
+
+<h2>5. What this suggests for the network part</h2>
+<p class="note">Tentative; 4 riders only.</p>
+<ul>
+  <li><strong>Belief:</strong> Gaussian × a few probit factors over contrasts: two usually, sometimes three, chosen adaptively. It is intuitive, cheap and nearly closed in practice.</li>
+  <li><strong>Sites:</strong> each race contributes about <span class="math">k − 1</span> probit-like factors on adjacent contrasts. That is exact structure, not an approximation.</li>
+  <li><strong>Updating by regime:</strong>
+    <ul>
+      <li>With drift, a fixed-lag window is enough; old sites fold into the anchor.</li>
+      <li>With static or slow abilities, run EP sweeps over stored sites.</li>
+    </ul>
+  </li>
+  <li><strong>Projection:</strong> KL sweeps first, then KL plus log-odds of win prices; never moments alone. For large fields, match the race's own sub-races plus a small fixed reference set.</li>
+  <li><strong>Compression (untested):</strong> merge sites whose factor directions align. Schur damping (γ) is the knob for how much cross-contrast coupling survives a merge.</li>
+  <li><strong>When to stay Gaussian:</strong> an informative prior relative to race noise (prior sd 1 here). The factors earn their keep under vague priors and for longshot prices.</li>
+</ul>
+
+<h2>6. Open questions</h2>
+<ul>
+  <li><strong>Scale:</strong> more than 4 riders needs a sampling reference instead of a grid. Do one or two directions still suffice?</li>
+  <li><strong>Cost:</strong> fits are cheap on a grid but need a grid-free form (SUN moments or quadrature along factor directions) for real use.</li>
+  <li><strong>Adaptive r:</strong> a rule for adding (and dropping) factors needs designing and testing; seed 3 needed three.</li>
+  <li><strong>Evidence base:</strong> 3 seeds, one schedule shape. The sd-3 grid is coarse late on (about 3 points per posterior sd).</li>
+  <li><strong>EP with drift</strong> (smoothing) was not tested.</li>
+</ul>
+
+<footer>
+  <p>Scripts and raw results: <code>research/contrast_beliefs/</code> on local branch <code>research/contrast-beliefs</code> (not pushed).</p>
+  <p>R. B. Arellano-Valle and A. Azzalini (2006), On the unification of families of skew-normal distributions, <em>Scand. J. Stat.</em> · D. Durante (2019), Conjugate Bayes for probit regression via unified skew-normal distributions, <em>Biometrika</em>. · T. P. Minka (2001), Expectation propagation for approximate Bayesian inference, <em>UAI</em>.</p>
+</footer>
+</div>
+</body>
+</html>
