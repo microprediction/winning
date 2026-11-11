@@ -152,3 +152,4 @@ research/restriction/data/rouder_chunk_raw/
 # Julia resolves these per machine and pins absolute paths; never commit
 # them. Two arrived in #238 from a local `Pkg.develop(path=...)` run.
 Manifest.toml
+research/contrast_beliefs/ref_cache/
