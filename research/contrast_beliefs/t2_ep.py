@@ -20,7 +20,8 @@ from larger_n import basis, schedule, price_sets, prices, lo_err, WEEKS
 from order_lik import order_lik
 from scipy.optimize import minimize
 
-KL_SWEEPS, LO_SWEEPS, DAMP, M = 3, 3, 0.5, 2 ** 14
+KL_SWEEPS = int(os.environ.get("KL_SWEEPS", 3)); LO_SWEEPS = int(os.environ.get("LO_SWEEPS", 3))
+DAMP = float(os.environ.get("DAMP", 0.5)); M = 2 ** 14
 CACHE = os.environ.get("REF_CACHE", "ref_cache")
 
 def reference(n, sigma0, seed):

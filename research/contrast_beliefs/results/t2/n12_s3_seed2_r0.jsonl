@@ -1,0 +1,24 @@
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 0, "sweep": 1, "stage": "adf", "kl_gain": -70.03560615717075, "lo": [13.421031327631857, 1.7370844218944494], "ess": 1.0549524224094038, "min_ess": 1.0, "sec": 216}
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 0, "sweep": 4, "stage": "ep_kl", "kl_gain": -93.98404569875694, "lo": [13.421031327631857, 1.7892865402937095], "ess": 1.0831938269539791, "min_ess": 1.0, "sec": 733}
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:25: RuntimeWarning: overflow encountered in exp
+  L[np.diag_indices(d)] = np.exp(np.diag(L))
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:39: RuntimeWarning: overflow encountered in square
+  lq = -0.5 * np.sum(LD ** 2, 1) + lz.sum(1)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:42: RuntimeWarning: overflow encountered in multiply
+  di = np.arange(d); GL[:, di, di] *= np.diag(L)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:45: RuntimeWarning: invalid value encountered in subtract
+  lw = lq - lg; mx = lw.max(); w = np.exp(lw - mx); Z = w.sum(); w /= Z
+Traceback (most recent call last):
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 115, in <module>
+    print(json.dumps(run(n, sigma0, seed, r)))
+                     ~~~^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 94, in run
+    V, lg = gauss_points(th, d, r, rng, kappa)
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 62, in gauss_points
+    Lc = np.linalg.cholesky(C0 * kappa ** 2)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 887, in cholesky
+    r = gufunc(a, signature=signature)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 147, in _raise_linalgerror_nonposdef
+    raise LinAlgError("Matrix is not positive definite")
+numpy.linalg.LinAlgError: Matrix is not positive definite

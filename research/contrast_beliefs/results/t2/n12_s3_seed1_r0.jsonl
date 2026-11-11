@@ -1,0 +1,15 @@
+{"n": 12, "sigma0": 3.0, "seed": 1, "r": 0, "sweep": 1, "stage": "adf", "kl_gain": -516.5568072157527, "lo": [14.082433821720011, 0.8999011043830283], "ess": 1.0, "min_ess": 1.000177258036352, "sec": 495}
+Traceback (most recent call last):
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 115, in <module>
+    print(json.dumps(run(n, sigma0, seed, r)))
+                     ~~~^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 94, in run
+    V, lg = gauss_points(th, d, r, rng, kappa)
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 62, in gauss_points
+    Lc = np.linalg.cholesky(C0 * kappa ** 2)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 887, in cholesky
+    r = gufunc(a, signature=signature)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 147, in _raise_linalgerror_nonposdef
+    raise LinAlgError("Matrix is not positive definite")
+numpy.linalg.LinAlgError: Matrix is not positive definite
