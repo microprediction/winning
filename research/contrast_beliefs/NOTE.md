@@ -177,18 +177,56 @@ the worst log-odds error over the 28 prices, then KL:
 - **Caveat on comparability:** the KL-EP runs (4.4) recorded only 4-rider
   prices, so the 28-price log-odds comparison against KL-EP is indirect.
 
+### 4.7 Fixing the stall (`multistart.py`, `ep_logodds.py` with KL warm-up)
+
+**Diagnosis.** Many-start fits of the exact posterior find the following floors.
+Seeds 1 and 2 reach 0.0009 and 0.0025 with two factors. Seed 3:
+
+| factors | best KL on seed 3 |
+|---|---|
+| 2 | 0.065 |
+| 3 | 0.0017 |
+| 4 | 0.0011 |
+
+Seed 3's posterior needs three factors; nothing was oscillating or stuck in a
+bad optimum. A start with the factor weights at exactly zero is a saddle and
+never leaves the Gaussian.
+
+**Fix.** Run 4 KL sweeps, then 6 log-odds sweeps, with enough factors.
+Final KL / worst log-odds error / largest per-race parameter move in the last
+sweep:
+
+| seed | r = 2 | r = 3 |
+|---|---|---|
+| 1 | 0.001 / 0.01 / 0.01 | 0.000 / 0.00 / 0.06 |
+| 2 | 0.003 / 0.02 / 0.04 | |
+| 3 | 0.26 / 0.38 / 0.18 | 0.004 / 0.07 / 0.03 |
+
+Convergence is clean: per-race movement falls from about 4 to 0.01–0.06. The
+warm-up matters: log-odds sweeps from a cold start ended at 0.004–0.28 KL.
+
+During KL-only sweeps the log-odds error can rise as KL falls (seed 3, r = 3:
+0.07 → 0.36). The log-odds sweeps bring it back to 0.07.
+
+**Consequence.** The number of factors should be chosen adaptively. Add one
+when a race's local fit cannot absorb that race (a large drop in the local
+objective with r + 1). Two factors suffice most of the time; some
+histories need three.
+
 ## 5. What this suggests for the network part
 
 Tentative; n = 4 only.
 
-- **Belief:** Gaussian × a few probit factors over contrasts. It is intuitive,
-  cheap and nearly closed in practice.
+- **Belief:** Gaussian × a few probit factors over contrasts (two usually,
+  sometimes three; choose adaptively). It is intuitive, cheap and nearly closed
+  in practice.
 - **Sites:** each race contributes about k − 1 probit-like factors on adjacent
   contrasts. That is exact structure, not an approximation.
 - **Updating by regime:**
   - With drift, a fixed-lag window is enough; old sites fold into the anchor.
   - With static or slow abilities, run EP sweeps over stored sites.
-- **Projection:** KL plus log-odds of win prices, never moments alone. For
+- **Projection:** KL sweeps first, then KL plus log-odds of win prices; never
+  moments alone. For
   large fields, match the race's own sub-races plus a small fixed reference
   set.
 - **Compression (untested):** merge sites whose factor directions align.
@@ -204,8 +242,8 @@ Tentative; n = 4 only.
   directions still suffice?
 - **Cost:** fits are cheap on a grid but need a grid-free form (SUN moments or
   quadrature along factor directions) for real use.
-- **Local optima:** factor fits get stuck (seed 3); multi-start or an
-  initialisation from the latest race's factors may help.
+- **Adaptive r:** a rule for adding (and dropping) factors needs designing and
+  testing; seed 3 needed three.
 - **Evidence base:** 3 seeds, one schedule shape. The sd-3 grid is coarse late
   on (about 3 points per posterior sd).
 - **EP with drift** (smoothing) was not tested.
