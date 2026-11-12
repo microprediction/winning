@@ -82,6 +82,16 @@ def gauss_points(th, d, r, rng, kappa):
         m = w @ V; C0 = ((V - m) * w[:, None]).T @ (V - m)
     return V, lg
 
+def cover_points(Vs, V, rng, kappa=1.5):
+    """Normalising points for a fit to target samples Vs: Sobol normals from
+    a Gaussian with the pooled moments of Vs and the current proposal V,
+    widened by kappa, so they cover both where q is and where it must move."""
+    U = np.vstack([Vs, V[rng.choice(len(V), len(Vs), replace=False)]])
+    mu = U.mean(0); C = np.cov(U.T) * kappa ** 2 + 1e-9 * np.eye(U.shape[1])
+    Lc = np.linalg.cholesky(C); d = U.shape[1]
+    Zs = _norm.ppf(np.clip(qmc.Sobol(d, scramble=True, seed=int(rng.integers(1 << 30))).random(M), 1e-12, 1 - 1e-12))
+    return mu + Zs @ Lc.T, -0.5 * np.sum(Zs ** 2, 1) - np.log(np.diag(Lc)).sum()
+
 def mh_tilted(lt_fn, V, wt, rng, chains=128, burn=300, keep=32, thin=4):
     """Metropolis on the tilted log density lt_fn, started from importance
     points drawn by weight; random-walk proposal shaped by the proposal
@@ -137,6 +147,7 @@ def run(n, sigma0, seed, r):
                 def lt_fn(X, i=i, o=o):
                     return logq(th, d, r, X) - log_site(i, X) + np.log(np.maximum(order_lik(X @ Q.T, o), 1e-300))
                 Vs, acc = mh_tilted(lt_fn, V, wt, rng)
+                V, lg = cover_points(Vs, V, rng)       # normalise q where the target lies
                 n_mh[-1] += 1; acc_mh.append(acc)
             Fv = prices(V @ Q.T, sets) if lam_w else None
             if Vs is None:

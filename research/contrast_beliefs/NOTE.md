@@ -256,10 +256,18 @@ Scored against T1's best member on held-out KL gain and price errors
   −1.4, −83, −267). Every n = 12 run, finished or not, had minimum ESS ≤ 4.
   An earlier diagnosis ("slow convergence, not sampling quality") held only
   where the weights were healthy.
-- **Logged but not yet fixed:** the plan's fallback for low ESS (a short Gibbs
-  run on the tilted density) was never implemented. It is the next change,
-  together with a tempered or mode-centred proposal for the races where the
-  likelihood is far from the cavity.
+- **A Metropolis fallback did not fix it** (2026-11-12, `MH=1` in `t2_ep.py`,
+  off by default). It agrees with importance sampling where both work, but at
+  n = 12 the fits blew up (KL gains to −1e21, five of nine runs crashed;
+  `results/t2c_flawed/`). Normalising q on points that cover the Metropolis
+  samples did not help either (−5.5e8 after ADF on seed 1, r = 1).
+- **Working hypothesis, untested:** improper cavities. Sites are stored as
+  ratios of successive beliefs, and nothing stops a site's Gaussian precision
+  from exceeding the current belief's. The cavity's precision is then
+  negative, the tilted density is improper, and both samplers fail. That
+  would explain the collapsed weights too. Standard remedies: refuse or damp
+  updates that make a cavity improper, or fractional (power) EP. First check:
+  the cavity precision's smallest eigenvalue at the races with low ESS.
 - **Cost:** 1–2 hours per run at n = 12 on one core, against minutes for the
   T1 fit. That is acceptable for a research test, not yet for production.
 
