@@ -22,6 +22,10 @@ from scipy.optimize import minimize
 
 KL_SWEEPS = int(os.environ.get("KL_SWEEPS", 3)); LO_SWEEPS = int(os.environ.get("LO_SWEEPS", 3))
 DAMP = float(os.environ.get("DAMP", 0.5)); M = 2 ** 14
+# MH=1: when a race's importance weights stay below ESS_MIN even at kappa 3,
+# represent its tilted density by a short Metropolis run instead (the plan's
+# low-ESS fallback). Off by default, so earlier runs reproduce bitwise.
+MH = os.environ.get("MH", "0") == "1"; ESS_MIN = float(os.environ.get("ESS_MIN", 300))
 CACHE = os.environ.get("REF_CACHE", "ref_cache")
 
 def reference(n, sigma0, seed):
@@ -38,14 +42,18 @@ def reference(n, sigma0, seed):
     os.makedirs(CACHE, exist_ok=True); np.savez(path, **ref)
     return ref
 
-def wfit(th0, d, r, V, lg, wt, Fv=None, Pt=None, lam_w=0.0, maxiter=500):
-    """argmin -sum wt log q~(V) + log sum exp(log q~(V) - lg) [+ log-odds term]."""
+def wfit(th0, d, r, V, lg, wt, Fv=None, Pt=None, lam_w=0.0, maxiter=500, Vs=None):
+    """argmin -sum wt log q~(T) + log sum exp(log q~(V) - lg) [+ log-odds term].
+
+    T = V (importance weights wt on the proposal points) unless target samples
+    Vs are given, in which case wt are their weights and V, lg only normalise q."""
     tgt = logit(np.clip(Pt, 1e-12, 1 - 1e-12)) if lam_w else None
     def f(th):
         lq, G = logq_grad(th, d, r, V)
+        lqs, Gs = (lq, G) if Vs is None else logq_grad(th, d, r, Vs)
         lw = lq - lg; mx = lw.max(); w = np.exp(lw - mx); Z = w.sum(); w /= Z
-        J = -wt @ lq + mx + np.log(Z)
-        gbar = w @ G; g = gbar - wt @ G
+        J = -wt @ lqs + mx + np.log(Z)
+        gbar = w @ G; g = gbar - wt @ Gs
         if lam_w:
             P = w @ Fv; Pc = np.clip(P, 1e-12, 1 - 1e-12); e = logit(Pc) - tgt
             J += lam_w * np.sum(e ** 2)
@@ -74,6 +82,26 @@ def gauss_points(th, d, r, rng, kappa):
         m = w @ V; C0 = ((V - m) * w[:, None]).T @ (V - m)
     return V, lg
 
+def mh_tilted(lt_fn, V, wt, rng, chains=128, burn=300, keep=32, thin=4):
+    """Metropolis on the tilted log density lt_fn, started from importance
+    points drawn by weight; random-walk proposal shaped by the proposal
+    points' covariance and scaled towards acceptance 0.25 during burn-in."""
+    X = V[rng.choice(len(V), chains, p=wt)]
+    C = np.cov(V.T)                    # the proposal's spread: the weighted one collapses here
+    Lp = np.linalg.cholesky(C); step = 2.38 / np.sqrt(V.shape[1]) * 0.5
+    lx = lt_fn(X); out = []; acc_all = []
+    for it in range(burn + keep * thin):
+        Y = X + step * rng.standard_normal(X.shape) @ Lp.T
+        ly = lt_fn(Y); a = np.log(rng.random(chains)) < ly - lx
+        X[a] = Y[a]; lx[a] = ly[a]
+        if it < burn:
+            step *= np.exp(0.05 * (a.mean() - 0.25))
+        else:
+            acc_all.append(a.mean())
+            if (it - burn) % thin == thin - 1:
+                out.append(X.copy())
+    return np.vstack(out), float(np.mean(acc_all))
+
 def run(n, sigma0, seed, r):
     t0 = time.time(); rng = np.random.default_rng(seed * 100 + r)
     Q = basis(n); d = n - 1
@@ -92,10 +120,11 @@ def run(n, sigma0, seed, r):
         return sum(logq(a, d, r, V) - logq(b, d, r, V) for a, b in sites[i]) if sites[i] else 0.0
     out = dict(n=n, sigma0=sigma0, seed=seed, r=r, races=len(orders), rhat=float(ref["rhat"]), stages=[], min_ess=[])
     total = 1 + KL_SWEEPS + LO_SWEEPS
+    n_mh, acc_mh = [], []
     for sw in range(1, total + 1):
         lam_w = 1.0 if sw > 1 + KL_SWEEPS else 0.0
         dmp = 1.0 if sw == 1 else DAMP
-        ess_sw = []
+        ess_sw = []; n_mh.append(0)
         for i, o in enumerate(orders):
             for kappa in (1.5, 3.0):
                 V, lg = gauss_points(th, d, r, rng, kappa)
@@ -103,9 +132,19 @@ def run(n, sigma0, seed, r):
                 lw = lt - lg; wt = np.exp(lw - lw.max()); wt /= wt.sum()
                 if ess(wt) > 300: break
             ess_sw.append(ess(wt))
+            Vs = None
+            if MH and ess(wt) < ESS_MIN:
+                def lt_fn(X, i=i, o=o):
+                    return logq(th, d, r, X) - log_site(i, X) + np.log(np.maximum(order_lik(X @ Q.T, o), 1e-300))
+                Vs, acc = mh_tilted(lt_fn, V, wt, rng)
+                n_mh[-1] += 1; acc_mh.append(acc)
             Fv = prices(V @ Q.T, sets) if lam_w else None
-            Pt = wt @ Fv if lam_w else None
-            th_new = wfit(th, d, r, V, lg, wt, Fv, Pt, lam_w)
+            if Vs is None:
+                Pt = wt @ Fv if lam_w else None
+                th_new = wfit(th, d, r, V, lg, wt, Fv, Pt, lam_w)
+            else:
+                Pt = prices(Vs @ Q.T, sets).mean(0) if lam_w else None
+                th_new = wfit(th, d, r, V, lg, np.full(len(Vs), 1.0 / len(Vs)), Fv, Pt, lam_w, Vs=Vs)
             th_g = th + dmp * (th_new - th)
             sites[i].append((th_g.copy(), th.copy())); th = th_g
         out["min_ess"].append(float(min(ess_sw)))
@@ -114,6 +153,8 @@ def run(n, sigma0, seed, r):
             row = score(th, tag); out["stages"].append(row)
             print(json.dumps(dict(n=n, sigma0=sigma0, seed=seed, r=r, sweep=sw, **row, min_ess=min(ess_sw),
                                   sec=round(time.time() - t0))), file=sys.stderr, flush=True)
+    if MH:
+        out["mh_races_per_sweep"] = n_mh; out["mh_acceptance_mean"] = float(np.mean(acc_mh)) if acc_mh else None
     out["seconds"] = time.time() - t0
     return out
 
