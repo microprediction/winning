@@ -261,13 +261,18 @@ Scored against T1's best member on held-out KL gain and price errors
   n = 12 the fits blew up (KL gains to −1e21, five of nine runs crashed;
   `results/t2c_flawed/`). Normalising q on points that cover the Metropolis
   samples did not help either (−5.5e8 after ADF on seed 1, r = 1).
-- **Working hypothesis, untested:** improper cavities. Sites are stored as
-  ratios of successive beliefs, and nothing stops a site's Gaussian precision
-  from exceeding the current belief's. The cavity's precision is then
-  negative, the tilted density is improper, and both samplers fail. That
-  would explain the collapsed weights too. Standard remedies: refuse or damp
-  updates that make a cavity improper, or fractional (power) EP. First check:
-  the cavity precision's smallest eigenvalue at the races with low ESS.
+- **Diagnosis (`diag_cavity.py`, `results/t2_diag/cavity_12_1_1.jsonl`): not
+  an improper cavity.** Every cavity at a low-ESS race is positive definite.
+  The collapse starts at race 0, with no sites yet: under a prior of sd 3 in
+  11 contrast dimensions, a five-runner finishing order puts its likelihood
+  in a region a Gaussian proposal around the prior almost never reaches
+  (ESS 1.1). The fit to one or two points then corrupts the belief. After
+  race 1 its smallest precision is 0.004, a variance of 250 in some direction
+  against the prior's 9, and each later race starts worse. Six of the 44
+  races in the first sweep have ESS below 300, all among the first seven.
+- **Next:** a proposal centred on the tilted density rather than the cavity
+  (its mode, with Laplace curvature, or tempering from cavity to tilted), so
+  that the first races of a vague-prior season are represented at all.
 - **Cost:** 1–2 hours per run at n = 12 on one core, against minutes for the
   T1 fit. That is acceptable for a research test, not yet for production.
 
