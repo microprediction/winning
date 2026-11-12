@@ -84,6 +84,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   <li>The exact posterior's non-Gaussianity is bounded and concentrates into one or two directions. With two factors the best family member is within KL 0.001–0.003 of exact.</li>
   <li>Filtering race by race, with a projection after each race, freezes in the error from the earliest races. Drift washes it out; without drift, revisiting every race (EP) is needed.</li>
   <li><strong>How we project matters as much as which family we use.</strong> Projection by moments or KL can misprice outsiders by 7–20× (log-odds error 2–3) even when the shape fit is good. Projecting by KL plus squared log-odds errors of win prices fixes this at little cost in shape.</li>
+  <li><strong>At n = 12 two or three factors still suffice</strong> (§4.8), but the grid-free update breaks there under a vague prior: its importance sampler degenerates (§4.9). The family scales; the updating step needs a better sampler.</li>
 </ol></div>
 
 <h2>1. Where this came from</h2>
@@ -222,6 +223,24 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   <li><strong>Consequence:</strong> choose the number of factors adaptively. Add one when a race's local fit cannot absorb that race. Two usually suffice; some histories need three.</li>
 </ul>
 
+<h3>4.8 Bigger fields: how many factors? <code>larger_n.py</code></h3>
+<p>n = 6, 8, 12 riders, 40 weekly races, 3 seeds, a Gibbs reference split into train and test halves (the test/train price discrepancy is the Monte Carlo floor). The family is fitted directly to the exact posterior, greedily in r.</p>
+<ul>
+  <li><strong>Prior sd 1:</strong> the Gaussian (r = 0) is already at the price floor; factors add held-out KL gains of only 0.002–0.010.</li>
+  <li><strong>Prior sd 3:</strong> two or three factors capture most of the gain (n = 12: 0.111 at r = 2, 0.152 at r = 3, 0.165 at r = 5) and bring the KL+log-odds fit to the floor (max log-odds error 0.23 against a floor of 0.22).</li>
+  <li><strong>Gate passed:</strong> the number of factors needed does not grow like n.</li>
+</ul>
+
+<h3>4.9 Updating without a grid <code>t2_ep.py</code></h3>
+<p>ADF then EP in the same family, with each race's tilted density represented by importance points from a Gaussian proposal around the current belief. Scored against T1's best member on held-out KL gain and price errors (<code>results/t2_summary_2026-11-11.txt</code>).</p>
+<ul>
+  <li><strong>Prior sd 1:</strong> EP reaches T1's best member to within 0.0013 in KL gain at n ≤ 8, and gets a sixth to a half of the (small) gain at n = 12. Max log-odds price errors are 0.005–0.035, up to three times the floor.</li>
+  <li><strong>Prior sd 3, n ≤ 8, healthy importance weights:</strong> EP was slow, not wrong. With damping 0.8 and eight KL sweeps it gets close to T1: n = 8, r = 3: 0.110 against 0.117; n = 6, r = 3: 0.144 against 0.156 (medians over seeds; at n = 8 one seed has degenerate weights, below). At r = 3 prices sit 1.2–1.4 times the floor (up to 2.2 at r = 2). The apparent price gap of ~0.27 is mostly the reference's own noise, which is 0.13–0.25 at this prior width.</li>
+  <li><strong>Prior sd 3, n = 12 (and n = 8, seed 1): the importance sampler fails.</strong> In some races the tilted weights collapse to an effective sample size of one or two, and EP then wanders. Three runs crashed when the proposal covariance lost positive definiteness. Rerun with a fallback that keeps the last positive-definite covariance, they finished but diverged (final KL gain −1.4, −83, −267). Every n = 12 run, finished or not, had minimum ESS ≤ 4. An earlier diagnosis ("slow convergence, not sampling quality") held only where the weights were healthy.</li>
+  <li><strong>Logged but not yet fixed:</strong> the plan's fallback for low ESS (a short Gibbs run on the tilted density) was never implemented. It is the next change, together with a tempered or mode-centred proposal for the races where the likelihood is far from the cavity.</li>
+  <li><strong>Cost:</strong> 1–2 hours per run at n = 12 on one core, against minutes for the T1 fit. That is acceptable for a research test, not yet for production.</li>
+</ul>
+
 <h2>5. What this suggests for the network part</h2>
 <p class="note">Tentative; 4 riders only.</p>
 <ul>
@@ -240,8 +259,8 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 <h2>6. Open questions</h2>
 <ul>
-  <li><strong>Scale:</strong> more than 4 riders needs a sampling reference instead of a grid. Do one or two directions still suffice?</li>
-  <li><strong>Cost:</strong> fits are cheap on a grid but need a grid-free form (SUN moments or quadrature along factor directions) for real use.</li>
+  <li><strong>Scale:</strong> answered for representation (§4.8: two or three factors at n = 12); open for updating (§4.9: the importance sampler breaks at n = 12 under a vague prior).</li>
+  <li><strong>Cost:</strong> the grid-free EP of §4.9 works but is slow (hours at n = 12); SUN moments or quadrature along factor directions may be cheaper.</li>
   <li><strong>Adaptive r:</strong> a rule for adding (and dropping) factors needs designing and testing; seed 3 needed three.</li>
   <li><strong>Evidence base:</strong> 3 seeds, one schedule shape. The sd-3 grid is coarse late on (about 3 points per posterior sd).</li>
   <li><strong>EP with drift</strong> (smoothing) was not tested.</li>

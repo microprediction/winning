@@ -1,0 +1,15 @@
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 3, "sweep": 1, "stage": "adf", "kl_gain": -48.37052750315165, "lo": [19.07668645807148, 2.247028877188047], "ess": 2.1853842860241626, "min_ess": 1.0, "sec": 194}
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:73: RuntimeWarning: invalid value encountered in divide
+  w = np.exp(logq(th, d, r, V) - lg); w /= w.sum()
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 3, "sweep": 9, "stage": "ep_kl", "kl_gain": -262.45454477514164, "lo": [19.77910639585265, 1.85854935692767], "ess": 1.077117636881668, "min_ess": 1.0, "sec": 1337}
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:25: RuntimeWarning: overflow encountered in exp
+  L[np.diag_indices(d)] = np.exp(np.diag(L))
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:46: RuntimeWarning: invalid value encountered in subtract
+  lw = lq - lg; mx = lw.max(); w = np.exp(lw - mx); Z = w.sum(); w /= Z
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:39: RuntimeWarning: overflow encountered in square
+  lq = -0.5 * np.sum(LD ** 2, 1) + lz.sum(1)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:42: RuntimeWarning: overflow encountered in multiply
+  di = np.arange(d); GL[:, di, di] *= np.diag(L)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:41: RuntimeWarning: overflow encountered in multiply
+  GL = -D[:, :, None] * LD[:, None, :]
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 3, "sweep": 12, "stage": "ep_lo", "kl_gain": -267.268689566146, "lo": [21.090513034774993, 2.678751671724633], "ess": 2.1948589297606595, "min_ess": 1.0, "sec": 1992}

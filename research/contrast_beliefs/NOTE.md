@@ -23,6 +23,10 @@ weekly-race schedule ("cycling") with an exact grid reference. Findings:
    moments or KL can misprice outsiders by 7–20× (log-odds error 2–3), even when
    the shape fit is good. Projecting by KL plus squared log-odds errors of win
    prices fixes this at little cost in shape.
+4. **At n = 12 two or three factors still suffice** (§4.8), but the
+   grid-free update breaks there under a vague prior: its importance sampler
+   degenerates (§4.9). The family scales; the updating step needs a better
+   sampler.
 
 ## 1. Where this came from
 
@@ -213,6 +217,52 @@ when a race's local fit cannot absorb that race (a large drop in the local
 objective with r + 1). Two factors suffice most of the time; some
 histories need three.
 
+### 4.8 Bigger fields: how many factors? (T1, `larger_n.py`)
+
+n = 6, 8, 12 riders, 40 weekly races, 3 seeds, a Gibbs reference split into
+train and test halves (the test/train price discrepancy is the Monte Carlo
+floor). The family is fitted directly to the exact posterior, greedily in r.
+
+- **Prior sd 1:** the Gaussian (r = 0) is already at the price floor; factors
+  add held-out KL gains of only 0.002–0.010.
+- **Prior sd 3:** two or three factors capture most of the gain (n = 12:
+  0.111 at r = 2, 0.152 at r = 3, 0.165 at r = 5) and bring the KL+log-odds
+  fit to the floor (max log-odds error 0.23 against a floor of 0.22).
+- **Gate passed:** the number of factors needed does not grow like n.
+
+### 4.9 Updating without a grid (T2, `t2_ep.py`, `summarise_t2.py`)
+
+ADF then EP in the same family, with each race's tilted density represented
+by importance points from a Gaussian proposal around the current belief.
+Scored against T1's best member on held-out KL gain and price errors
+(`results/t2_summary_2026-11-11.txt`).
+
+- **Prior sd 1:** EP reaches T1's best member to within 0.0013 in KL gain at
+  n ≤ 8, and gets a sixth to a half of the (small) gain at n = 12. Max
+  log-odds price errors are 0.005–0.035, up to three times the floor.
+- **Prior sd 3, n ≤ 8, healthy importance weights:** EP was slow, not wrong.
+  With damping 0.8 and eight KL sweeps (`results/t2b/`) it gets close to T1:
+  n = 8, r = 3: 0.110 against 0.117; n = 6, r = 3: 0.144 against 0.156
+  (medians over seeds; at n = 8 one seed has degenerate weights, below).
+  At r = 3 prices sit 1.2–1.4 times the floor (up to 2.2 at r = 2). The
+  apparent price gap of ~0.27 is mostly the reference's own noise, which is
+  0.13–0.25 at this prior width.
+- **Prior sd 3, n = 12 (and n = 8, seed 1): the importance sampler fails.**
+  In some races the tilted weights collapse to an effective sample size of
+  one or two, and EP then wanders. Three runs crashed when the
+  proposal covariance lost positive definiteness (tracebacks in
+  `results/t2b_failed/`). Rerun with a fallback that keeps the last
+  positive-definite covariance, they finished but diverged (final KL gain
+  −1.4, −83, −267). Every n = 12 run, finished or not, had minimum ESS ≤ 4.
+  An earlier diagnosis ("slow convergence, not sampling quality") held only
+  where the weights were healthy.
+- **Logged but not yet fixed:** the plan's fallback for low ESS (a short Gibbs
+  run on the tilted density) was never implemented. It is the next change,
+  together with a tempered or mode-centred proposal for the races where the
+  likelihood is far from the cavity.
+- **Cost:** 1–2 hours per run at n = 12 on one core, against minutes for the
+  T1 fit. That is acceptable for a research test, not yet for production.
+
 ## 5. What this suggests for the network part
 
 Tentative; n = 4 only.
@@ -238,10 +288,11 @@ Tentative; n = 4 only.
 
 ## 6. Open questions
 
-- **Scale:** n > 4 needs a sampling reference instead of a grid. Do one or two
-  directions still suffice?
-- **Cost:** fits are cheap on a grid but need a grid-free form (SUN moments or
-  quadrature along factor directions) for real use.
+- **Scale:** answered for representation (§4.8: two or three factors at
+  n = 12); open for updating (§4.9: the importance sampler breaks at n = 12
+  under a vague prior).
+- **Cost:** the grid-free EP of §4.9 works but is slow (hours at n = 12);
+  SUN moments or quadrature along factor directions may be cheaper.
 - **Adaptive r:** a rule for adding (and dropping) factors needs designing and
   testing; seed 3 needed three.
 - **Evidence base:** 3 seeds, one schedule shape. The sd-3 grid is coarse late
