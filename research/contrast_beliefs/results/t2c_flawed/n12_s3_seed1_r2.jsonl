@@ -1,0 +1,27 @@
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:25: RuntimeWarning: overflow encountered in exp
+  L[np.diag_indices(d)] = np.exp(np.diag(L))
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:54: RuntimeWarning: invalid value encountered in subtract
+  lw = lq - lg; mx = lw.max(); w = np.exp(lw - mx); Z = w.sum(); w /= Z
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:55: RuntimeWarning: invalid value encountered in scalar add
+  J = -wt @ lqs + mx + np.log(Z)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:38: RuntimeWarning: overflow encountered in exp
+  lam = np.exp(-0.5 * z ** 2 - 0.5 * np.log(2 * np.pi) - lz)
+{"n": 12, "sigma0": 3.0, "seed": 1, "r": 2, "sweep": 1, "stage": "adf", "kl_gain": -299930.2997951793, "lo": [15.08569102223095, 1.0152619703136287], "ess": 1.0, "min_ess": 4.6419678103886985, "sec": 84}
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:39: RuntimeWarning: overflow encountered in square
+  lq = -0.5 * np.sum(LD ** 2, 1) + lz.sum(1)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:42: RuntimeWarning: overflow encountered in multiply
+  di = np.arange(d); GL[:, di, di] *= np.diag(L)
+Traceback (most recent call last):
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 163, in <module>
+    print(json.dumps(run(n, sigma0, seed, r)))
+                     ~~~^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 130, in run
+    V, lg = gauss_points(th, d, r, rng, kappa)
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 69, in gauss_points
+    C0 = np.linalg.inv(L @ L.T)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 659, in inv
+    ainv = _umath_linalg.inv(a, signature=signature)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 144, in _raise_linalgerror_singular
+    raise LinAlgError("Singular matrix")
+numpy.linalg.LinAlgError: Singular matrix

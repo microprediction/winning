@@ -1,0 +1,38 @@
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 3, "sweep": 1, "stage": "adf", "kl_gain": -4684471.773501661, "lo": [11.701918890397705, 3.384971918266487], "ess": 1.0, "min_ess": 1.4532742321854957, "sec": 330}
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:25: RuntimeWarning: overflow encountered in exp
+  L[np.diag_indices(d)] = np.exp(np.diag(L))
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:39: RuntimeWarning: overflow encountered in square
+  lq = -0.5 * np.sum(LD ** 2, 1) + lz.sum(1)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:42: RuntimeWarning: overflow encountered in multiply
+  di = np.arange(d); GL[:, di, di] *= np.diag(L)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:54: RuntimeWarning: invalid value encountered in subtract
+  lw = lq - lg; mx = lw.max(); w = np.exp(lw - mx); Z = w.sum(); w /= Z
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:55: RuntimeWarning: invalid value encountered in scalar add
+  J = -wt @ lqs + mx + np.log(Z)
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:38: RuntimeWarning: overflow encountered in exp
+  lam = np.exp(-0.5 * z ** 2 - 0.5 * np.log(2 * np.pi) - lz)
+Traceback (most recent call last):
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 73, in gauss_points
+    Lc = np.linalg.cholesky(C0 * kappa ** 2)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 887, in cholesky
+    r = gufunc(a, signature=signature)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 147, in _raise_linalgerror_nonposdef
+    raise LinAlgError("Matrix is not positive definite")
+numpy.linalg.LinAlgError: Matrix is not positive definite
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 163, in <module>
+    print(json.dumps(run(n, sigma0, seed, r)))
+                     ~~~^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 130, in run
+    V, lg = gauss_points(th, d, r, rng, kappa)
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py", line 76, in gauss_points
+    Lc = np.linalg.cholesky(C0 * kappa ** 2)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 887, in cholesky
+    r = gufunc(a, signature=signature)
+  File "/Users/petercotton/github/winning/.venv/lib/python3.14/site-packages/numpy/linalg/_linalg.py", line 147, in _raise_linalgerror_nonposdef
+    raise LinAlgError("Matrix is not positive definite")
+numpy.linalg.LinAlgError: Matrix is not positive definite
