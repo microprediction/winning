@@ -59,8 +59,14 @@ def gauss_points(th, d, r, rng, kappa):
     """Proposal: Sobol normals from N(mean_q, kappa^2 Cov_q), q-moments by a first pass."""
     m, L, A, b = unpack(th, d, r)
     C0 = np.linalg.inv(L @ L.T)
+    C_prev = C0
     for _ in range(2):                                 # refine the proposal on q's own moments
-        Lc = np.linalg.cholesky(C0 * kappa ** 2)
+        try:
+            Lc = np.linalg.cholesky(C0 * kappa ** 2)
+        except np.linalg.LinAlgError:                  # weights collapsed onto a few points:
+            C0 = C_prev                                # keep the last positive-definite covariance
+            Lc = np.linalg.cholesky(C0 * kappa ** 2)
+        C_prev = C0
         Zs = _norm.ppf(np.clip(qmc.Sobol(d, scramble=True, seed=int(rng.integers(1 << 30))).random(M), 1e-12, 1 - 1e-12))
         V = m + Zs @ Lc.T
         lg = -0.5 * np.sum(Zs ** 2, 1) - np.log(np.diag(Lc)).sum()
