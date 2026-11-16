@@ -68,6 +68,19 @@ def wfit(th0, d, r, V, lg, wt, Fv=None, Pt=None, lam_w=0.0, maxiter=500, Vs=None
     res = minimize(f, th0, jac=True, method="L-BFGS-B", options=dict(maxiter=maxiter, gtol=1e-8, ftol=1e-12))
     return res.x
 
+def _pd(C, floor=1e-12):
+    """Nearest well-conditioned covariance: symmetrise and floor the
+    eigenvalues at floor x the largest. Used only where Cholesky fails."""
+    C = 0.5 * (C + C.T); e, U = np.linalg.eigh(C)
+    e = np.maximum(e, floor * max(e.max(), 1e-300))
+    return (U * e) @ U.T
+
+def _chol(C):
+    try:
+        return np.linalg.cholesky(C)
+    except np.linalg.LinAlgError:
+        return np.linalg.cholesky(_pd(C))
+
 def gauss_points(th, d, r, rng, kappa, full=False):
     """Proposal: Sobol normals from N(mean_q, kappa^2 Cov_q), q-moments by a first pass."""
     m, L, A, b = unpack(th, d, r)
@@ -78,7 +91,7 @@ def gauss_points(th, d, r, rng, kappa, full=False):
             Lc = np.linalg.cholesky(C0 * kappa ** 2)
         except np.linalg.LinAlgError:                  # weights collapsed onto a few points:
             C0 = C_prev                                # keep the last positive-definite covariance
-            Lc = np.linalg.cholesky(C0 * kappa ** 2)
+            Lc = _chol(C0 * kappa ** 2)                # (repaired if even that is not)
         C_prev = C0
         Zs = _norm.ppf(np.clip(qmc.Sobol(d, scramble=True, seed=int(rng.integers(1 << 30))).random(M), 1e-12, 1 - 1e-12))
         m_used = m; V = m + Zs @ Lc.T
@@ -98,12 +111,12 @@ def cover_points(Vs, V, rng, kappa=1.5):
     return mu + Zs @ Lc.T, -0.5 * np.sum(Zs ** 2, 1) - np.log(np.diag(Lc)).sum()
 
 def _sobol_gauss(mu, C, rng, n):
-    Lc = np.linalg.cholesky(C); d = len(mu)
+    Lc = _chol(C); d = len(mu)
     Zs = _norm.ppf(np.clip(qmc.Sobol(d, scramble=True, seed=int(rng.integers(1 << 30))).random(n), 1e-12, 1 - 1e-12))
     return mu + Zs @ Lc.T
 
 def _log_gauss(X, mu, C):
-    Lc = np.linalg.cholesky(C); Z = np.linalg.solve(Lc, (X - mu).T)
+    Lc = _chol(C); Z = np.linalg.solve(Lc, (X - mu).T)
     return -0.5 * np.sum(Z ** 2, 0) - np.log(np.diag(Lc)).sum()
 
 def tilt_points(V0, lg0, mu0, C0, cav_fn, ll_fn, rng, kappa=1.5, ess_frac=0.25, max_steps=40):
