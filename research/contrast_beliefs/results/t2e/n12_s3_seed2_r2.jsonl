@@ -1,0 +1,5 @@
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 2, "sweep": 1, "stage": "adf", "kl_gain": -0.8157663578296219, "lo": [1.0822041298191287, 0.22695644887511612], "ess": 2225.835238766489, "min_ess": 1.3291087856687382, "sec": 2049}
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:99: RuntimeWarning: invalid value encountered in divide
+  w = np.exp(logq(th, d, r, V) - lg); w /= w.sum()
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 2, "sweep": 9, "stage": "ep_kl", "kl_gain": -171.87115130470107, "lo": [11.688142947049792, 3.3849720362291276], "ess": 1.000000529943125, "min_ess": NaN, "sec": 3275}
+{"n": 12, "sigma0": 3.0, "seed": 2, "r": 2, "sweep": 12, "stage": "ep_lo", "kl_gain": -171.87115130470107, "lo": [11.688142947049792, 3.3849720362291276], "ess": 1.000000529943125, "min_ess": NaN, "sec": 3927}

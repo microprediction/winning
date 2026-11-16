@@ -1,0 +1,7 @@
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/t2_ep.py:99: RuntimeWarning: invalid value encountered in divide
+  w = np.exp(logq(th, d, r, V) - lg); w /= w.sum()
+{"n": 12, "sigma0": 3.0, "seed": 3, "r": 2, "sweep": 1, "stage": "adf", "kl_gain": -331.9522486355558, "lo": [19.792509777001897, 4.6836993156156375], "ess": 1.409000886914818, "min_ess": 1.0, "sec": 2187}
+/Users/petercotton/github/winning-contrast/research/contrast_beliefs/fit_nd.py:38: RuntimeWarning: overflow encountered in exp
+  lam = np.exp(-0.5 * z ** 2 - 0.5 * np.log(2 * np.pi) - lz)
+{"n": 12, "sigma0": 3.0, "seed": 3, "r": 2, "sweep": 9, "stage": "ep_kl", "kl_gain": -787.1360447301212, "lo": [17.77298431248196, 2.8616706470129074], "ess": 1.0000000000000693, "min_ess": NaN, "sec": 9093}
+{"n": 12, "sigma0": 3.0, "seed": 3, "r": 2, "sweep": 12, "stage": "ep_lo", "kl_gain": -787.1360447301212, "lo": [17.77298431248196, 2.8616706470129074], "ess": 1.0000000000000693, "min_ess": NaN, "sec": 9678}
