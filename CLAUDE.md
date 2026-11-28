@@ -11,6 +11,14 @@ repository `microprediction/winning-private`, under the same
 `papers/<project>/` paths, never here. This repository holds the
 manuscripts, their sources and the scripts behind their numbers.
 
+## Find existing work before starting new work
+
+`research/README.md` indexes every research folder by theme, and
+`papers/README.md` indexes the manuscripts. Read both before surveying
+or proposing a line of work, and from `origin/main`: a local branch can
+be hundreds of commits behind. Related work on races in nature lives in
+`microprediction/kinetics`.
+
 ## Pick the right filter FIRST
 
 There are two ratings filters. Choosing the wrong one cost a machine reboot.
