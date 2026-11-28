@@ -65,3 +65,10 @@ enough to take the 8,192-node Sobol rule (ml-systems.md 1b,
 synonym behaviour on a public zero-shot suite, that is the existence proof
 for the large-N product without paying its kernel bill first; if not, the
 kernel hypothesis is the first suspect.
+
+## Where this stands (added 2026-11-28)
+The draft paper is `papers/argmax_layers/`; its README indexes the
+evidence. Measured so far: the operator benchmark (exp28), frozen-feature
+heads on CIFAR-10 (exp32: equal accuracy, sampled gradients faster at ten
+classes), the simulated K = 1000 head (exp39), and PyTorch heads in
+`winning/torch/`. The heteroscedastic classifier at scale has not been run.
