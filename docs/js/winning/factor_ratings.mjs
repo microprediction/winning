@@ -19,9 +19,8 @@
 // far below L-BFGS-B's default stopping rule, and about the objective and
 // gradient at any theta, which agree to rounding.
 //
-// Not ported, refused by name: bases other than normal, sweep_offset_ridge
-// (it needs winning.ratings.tuning.select), and standard errors above 2000
-// coefficients (Python switches to a sparse LU there).
+// Not ported, refused by name: bases other than normal, and standard errors
+// above 2000 coefficients (Python switches to a sparse LU there).
 //
 // Max-wins throughout, as in Python: order lists rows best first, higher
 // theta is better, and predictFactor negates into the min-wins race engine.
@@ -29,6 +28,7 @@
 import { ndtr, logndtr, checkOpts } from "./core.mjs";
 import { asOrder, requireDistinct, _orderPassOnGrid } from "./ratings.mjs";
 import { raceProbabilities } from "./races.mjs";
+import { select } from "./tuning.mjs";
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 const WORK_BUDGET = 4000000;        // factor_ratings._WORK_BUDGET
@@ -822,6 +822,42 @@ export function covariateContrastReport(events, nEntities, nCov) {
   };
 }
 
-export function sweepOffsetRidge() {
-  throw new Error("sweepOffsetRidge is not ported: it needs winning.ratings.tuning.select. Fit fitFactorRatings per grid value and score factorLoglik on the validation slice, or use the python package.");
+const SWEEP_OPTS = new Set(["levelRidge", "offsetGrid", "levelCol", "weights", "base", "nIter"]);
+
+// Tune the offset penalty on a validation slice, the level penalty fixed:
+// fitFactorRatings once per grid value, scored by the mean negative
+// log-likelihood of valEvents. Returns { offsetGrid, valLoss, offsetRidge, B,
+// atScalarLimit, atEdge, inert, report }. atScalarLimit: the argmin is the
+// top of the grid, so the offsets are being driven to zero and the condition
+// axis is unidentifiable in this data. atEdge: either end; widen the grid
+// before trusting the number. inert: the grid does not move validation loss.
+export function sweepOffsetRidge(trainEvents, valEvents, nEntities, nCov, opts = {}) {
+  checkOpts(opts, SWEEP_OPTS, "sweepOffsetRidge");
+  const { levelRidge = 1, offsetGrid = [1, 3, 10, 30, 100, 300], levelCol = 0, weights = null, base = "normal", nIter = 300 } = opts;
+  requireNormal(base, "sweepOffsetRidge");
+  asCount(nCov, "nCov", 1);
+  if (!isInt(levelCol) || levelCol < 0 || levelCol >= nCov) throw new Error(`levelCol must be an integer in 0..${nCov - 1}`);
+  const grid = Array.from(offsetGrid, Number);
+  if (grid.length === 0) throw new Error("offsetGrid must list at least one penalty");
+  const losses = [], fits = [];
+  for (const lam of grid) {
+    const ridge = new Array(nCov).fill(lam);
+    ridge[levelCol] = Number(levelRidge);
+    const { B } = fitFactorRatings(trainEvents, nEntities, nCov, { ridge, weights, base, nIter });
+    const lp = factorLoglik(B, valEvents, { base });
+    losses.push(-lp.reduce((a, b) => a + b, 0) / lp.length);
+    fits.push(B);
+  }
+  let best = 0;
+  for (let i = 1; i < losses.length; i++) if (losses[i] < losses[best]) best = i;   // np.argmin
+  const axis = [...new Set(grid)];
+  // read on the unique axis select judges: with a repeated endpoint the flags
+  // must agree with its report (#883)
+  const { report } = select(grid.map((g, i) => [g, losses[i]]), { name: "offset_ridge", order: axis });
+  return {
+    offsetGrid: grid, valLoss: losses, offsetRidge: grid[best], B: fits[best],
+    atScalarLimit: grid[best] === axis[axis.length - 1],
+    atEdge: grid[best] === axis[0] || grid[best] === axis[axis.length - 1],
+    inert: report.inert, report
+  };
 }

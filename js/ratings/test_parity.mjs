@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 const here = new URL(".", import.meta.url).pathname;
 const R = await import(here + "../../docs/js/winning/ratings.mjs");
 const FR = await import(here + "../../docs/js/winning/factor_ratings.mjs");
+const TU = await import(here + "../../docs/js/winning/tuning.mjs");
 const V = JSON.parse(readFileSync(here + "test_vectors.json", "utf8"));
 
 let fails = 0, checks = 0;
@@ -260,7 +261,38 @@ for (const c of V.batch_design) {
   rejects(() => FR.fitDesignRatings([[[[1, NaN]], [0]]], 2), "batch NaN design", "non-finite");
   rejects(() => FR.fitDesignRatings([], c.n_feat), "batch no events", "no events");
   rejects(() => FR.fitFactorRatings([[[0, 0], [0, 1], [1]]], 2, 1), "batch repeated entity", "repeats");
-  rejects(() => FR.sweepOffsetRidge(), "batch unported sweep", "not ported");
+}
+
+// tuning.select: the choice and the three ways a sweep misleads
+const sameReport = (fam, r, ref, label, tol = 1e-15) => {
+  same(fam, [r.inert, r.atEdge, r.saturated, r.trustworthy, r.text], [ref.inert, ref.at_edge, ref.saturated, ref.trustworthy, ref.text], `${label}: flags and text`);
+  close(fam, r.spread, ref.spread, tol, `${label}: spread`);
+};
+for (const [i, c] of V.tuning.select.entries()) {
+  const { best, report } = TU.select(c.scores, { name: c.name, order: c.order });
+  same("tuning", best, c.report.best, `select ${i}: best`);
+  sameReport("tuning", report, c.report, `select ${i}`);
+}
+{
+  const g = V.tuning.grid;
+  const { best, reports } = TU.selectGrid(g.scores, g.names);
+  same("tuning", best, g.best, "selectGrid best");
+  for (const nm of g.names) sameReport("tuning", reports[nm], g.reports[nm], `selectGrid ${nm}`);
+  rejects(() => TU.select([]), "select empty", "non-empty");
+  rejects(() => TU.select([[1, 0.5], [2, NaN]]), "select NaN", "finite");
+  rejects(() => TU.select([[1, 0.5], [2, 0.4]], { order: [1, 3] }), "select order absent", "absent");
+  rejects(() => TU.select([[1, 0.5], [2, 0.4]], { order: [1] }), "select order omits", "omits");
+  rejects(() => TU.select([[1, 0.5], [2, 0.4]], { order: [1, 2, 1] }), "select order twice", "twice");
+  rejects(() => TU.requireLive(TU.select(V.tuning.select[0].scores).report), "requireLive inert", "inert");
+  rejects(() => TU.select([[1, 0.5]], { tolerance: 1 }), "select misspelled option", "unknown option");
+}
+for (const c of V.sweep_offset_ridge) {
+  const r = FR.sweepOffsetRidge(c.train, c.val, c.n_entities, c.n_cov, { offsetGrid: c.grid });
+  close("sweep", r.valLoss, c.val_loss, 1e-9, "validation loss per penalty");
+  same("sweep", [r.offsetRidge, r.atScalarLimit, r.atEdge], [c.offset_ridge, c.at_scalar_limit, c.at_edge], "choice and flags");
+  close("sweep", r.B.flat(), c.B.flat(), 1e-9, "B at the choice");
+  sameReport("sweep", r.report, c.report, "report", 1e-9);   // its spread is of losses held to 1e-9
+  rejects(() => FR.sweepOffsetRidge(c.train, c.val, c.n_entities, c.n_cov, { levelCol: 2 }), "sweep level column", "levelCol");
 }
 
 for (const [f, e] of Object.entries(worst)) console.log(`ok    ${f}: worst rel err ${e.toExponential(2)}`);

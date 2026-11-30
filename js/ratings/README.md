@@ -112,8 +112,39 @@ every 32 points and computed point by point where they approach underflow. In
 node on a desktop, 100 entities in 300 races of 8 with a position column fit in
 8 s (3 Hessians; 28 s before), and 200 entities in 600 races in 18 s.
 
-Refused by name: other bases, `sweepOffsetRidge` (it needs `tuning.select`),
-and standard errors above 2000 coefficients.
+Refused by name: other bases, and standard errors above 2000 coefficients.
+
+## Tuning: tuning.mjs
+
+`docs/js/winning/tuning.mjs` ports `winning.ratings.tuning`.
+- `select(scores, {name, tol, satTol, order})` returns the argmin of a validation
+  sweep and a report of the three ways a sweep can mislead: INERT, AT GRID EDGE
+  and SATURATED. The report text is Python's, character for character.
+- `selectGrid` profiles each axis of a product grid. `requireLive` throws on an
+  inert parameter.
+- Scores are a Map or `[value, loss]` pairs, so grid values stay numbers.
+
+`sweepOffsetRidge(train, val, nEntities, nCov, {levelRidge, offsetGrid, ...})`
+in factor_ratings.mjs tunes the offset penalty on a validation slice. Its
+vectors hold each grid value's validation loss to Python's fit polished to its
+optimum, at 1e-9. The generator also requires Python's own sweep to pick the
+same penalty. One sweep lands inside the grid; one, with no true offsets, lands
+at the scalar limit, so the flags are exercised both ways. `levelCol` is
+range-checked here, where Python would index from the end.
+
+Planted faults in the tuning code and the sweep, each caught:
+- the last minimum taken, not the first;
+- saturation judged against the far end;
+- inertness reversed;
+- trustworthiness ignoring saturation;
+- a single value not reported inert;
+- the order ignored;
+- a grid axis profiled by its worst score;
+- the exponent not padded as Python pads it;
+- the scalar limit read at the bottom;
+- the level ridge not set;
+- the loss's sign;
+- the sweep scored on the training slice.
 
 | family | worst |
 |---|---|

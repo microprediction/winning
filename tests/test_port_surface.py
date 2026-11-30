@@ -441,7 +441,9 @@ RATINGS_JS = {"updateRankingExact", "orderLoglik", "updateMarket", "walkForward"
               # factor_ratings.mjs (slice C)
               "fitDesignRatings", "designSe", "designLoglik", "designObjective",
               "fitFactorRatings", "factorSe", "factorLoglik", "factorAbilities",
-              "predictFactor", "covariateContrastReport", "sweepOffsetRidge"}
+              "predictFactor", "covariateContrastReport", "sweepOffsetRidge",
+              # tuning.mjs (slice D1b)
+              "select", "selectGrid", "requireLive"}
 
 
 def test_port_race_exports_are_all_declared():

@@ -23,6 +23,7 @@ from winning.ratings.nway import order_loglik, update_ranking_exact   # noqa: E4
 from winning.ratings.market import update_market                      # noqa: E402
 from winning.ratings.tracker import AbilityTracker, walk_forward      # noqa: E402
 from winning.ratings import factor_ratings as fr                      # noqa: E402
+from winning.ratings import tuning                                    # noqa: E402
 
 rng = np.random.default_rng(20261129)
 def floats(a):
@@ -427,6 +428,78 @@ def near_certain():
 
 out["batch_near_certain"] = near_certain()
 out["batch_factor"] = factor
+
+
+# -- tuning.select and sweep_offset_ridge (slice D1b) -----------------------
+def _report(rep):
+    return {"best": rep.best if not isinstance(rep.best, tuple) else list(rep.best),
+            "spread": float(rep.spread), "inert": bool(rep.inert), "at_edge": bool(rep.at_edge),
+            "saturated": bool(rep.saturated), "trustworthy": bool(rep.trustworthy), "text": str(rep)}
+
+
+select_cases = []
+for name, scores, order in [
+    ("tau", {0.02: 0.6273, 0.3: 0.6273, 1.0: 0.6273}, None),               # the docstring's INERT
+    ("period", {200.0: 0.6203, 1500.0: 0.6200, 20000.0: 0.6199}, None),     # edge but SATURATED
+    ("ridge", {1.0: 0.70, 3.0: 0.64, 10.0: 0.66}, None),                    # interior, ok
+    ("ridge", {1.0: 0.70, 3.0: 0.66, 10.0: 0.60}, None),                    # AT GRID EDGE
+    ("ridge", {10.0: 0.60, 1.0: 0.70, 3.0: 0.66}, [1.0, 3.0, 10.0]),        # order decides the ends
+    ("ridge", {3.0: 0.5}, None),                                            # a single value
+    ("ridge", {1.0: 0.64, 3.0: 0.64, 10.0: 0.70}, None),                    # a tie: the first minimum
+]:
+    best, rep = tuning.select(scores, name, order=order)
+    select_cases.append({"name": name, "scores": [[k, v] for k, v in scores.items()],
+                         "order": order, "report": _report(rep)})
+# not additive, so each axis's profile (its best score at each value) differs from its worst
+grid_scores = {(a, b): (a - 3.0) ** 2 / 10 + (b - 0.5) ** 2 + 0.05 * a * b + 0.1
+               for a in (1.0, 3.0, 10.0) for b in (0.25, 0.5, 1.0)}
+gbest, greps = tuning.select_grid(grid_scores, ["scale", "ratio"])
+out["tuning"] = {"select": select_cases,
+                 "grid": {"scores": [[list(k), v] for k, v in grid_scores.items()], "names": ["scale", "ratio"],
+                          "best": list(gbest), "reports": {k: _report(v) for k, v in greps.items()}}}
+
+
+def sweep_case(offset=0.4, want=None):
+    """want: 'top' requires the choice at the top of the grid (no true
+    offsets: the scalar limit), so the flags are exercised both ways."""
+    n_ent, n_cov = 6, 2
+    B = np.column_stack([rng.normal(size=n_ent), offset * rng.normal(size=n_ent)])
+
+    def events(E):
+        evs = []
+        for _ in range(E):
+            s_ = rng.choice(n_ent, 4, replace=False)
+            x = np.array([1.0, float(rng.integers(0, 2))])
+            evs.append((s_, np.argsort(-(B[s_] @ x + rng.normal(size=4))), x))
+        return evs
+    train, val = events(14), events(8)
+    grid = [1.0, 3.0, 10.0, 30.0]
+    py = fr.sweep_offset_ridge(train, val, n_ent, n_cov, offset_grid=grid)
+    st = fr._Stacked(fr._factor_triplets(train, n_ent, n_cov), n_ent * n_cov)
+    losses, Bs, gmax = [], [], 0.0
+    for lam in grid:
+        ridge = np.array([1.0, lam])
+        full = fr._as_ridge(fr._factor_ridge(ridge, n_ent, n_cov), n_ent * n_cov)
+        fit0 = fr.fit_factor_ratings(train, n_ent, n_cov, ridge=ridge).reshape(-1)
+        th, g = _polish(st, fit0, full, np.ones(len(train)))
+        gmax = max(gmax, g)
+        Bh = th.reshape(n_ent, n_cov)
+        losses.append(-float(np.mean(fr.factor_loglik(Bh, val))))
+        Bs.append(Bh)
+    best = int(np.argmin(losses))
+    assert grid[best] == py["offset_ridge"], "the polished sweep and python's own pick different penalties"
+    if want == "top":
+        assert grid[best] == grid[-1], "the no-offset sweep did not reach the scalar limit"
+    _, rep = tuning.select(dict(zip(grid, losses)), "offset_ridge", order=grid)
+    js = lambda evs: [[ints(a), ints(b), floats(c)] for a, b, c in evs]
+    return {"train": js(train), "val": js(val), "n_entities": n_ent, "n_cov": n_cov, "grid": grid,
+            "val_loss": floats(losses), "val_loss_lbfgs": floats(py["val_loss"]), "polished_max_grad": gmax,
+            "offset_ridge": grid[best], "B": [floats(r) for r in Bs[best]],
+            "at_scalar_limit": grid[best] == grid[-1], "at_edge": grid[best] in (grid[0], grid[-1]),
+            "report": _report(rep)}
+
+
+out["sweep_offset_ridge"] = [sweep_case(), sweep_case(offset=0.0, want="top")]
 
 
 def build():
