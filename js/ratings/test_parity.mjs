@@ -243,6 +243,43 @@ for (const c of V.batch_design) {
     same("batch hessian cache", a.length === u.length && a.every((v, i) => Object.is(v, u[i])), true, `${c.name} at ${tag}: cached == uncached, bit for bit`);
   }
 }
+// the tracker's order step through the typed pass and its row cache gives the
+// same means, variances and evidence bit for bit as _orderPassOnGrid alone, on
+// the Python update cases and on seeded cases: partial orders, ties in a
+// runner's (mean, sd) or in its mean alone, far-apart fields that underflow into the log pass
+{
+  let seed = 7;
+  const u = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed + 0.5) / 2147483648; };
+  const cases = V.update_ranking_exact.filter(c => typeof c.beta2 === "number").map(c => [c.m, c.v, c.order, c.beta2, "python"]);
+  for (let i = 0; i < 24; i++) {
+    const n = 3 + (i % 10), k = i % 3 === 0 ? Math.max(3, n - 2) : n;
+    const m = Array.from({ length: n }, () => 3 * (u() - 0.5)), v = Array.from({ length: n }, () => 0.05 + u());
+    if (i % 4 === 1) { m[1] = m[0]; v[1] = v[0]; }      // two runners share their rows
+    if (i % 4 === 2) m[1] = m[0];                       // a shared mean under different sds
+    const order = Array.from({ length: n }, (_, j) => j).sort(() => u() - 0.5).slice(0, k);
+    cases.push([m, v, order, 0.2 + u(), `seeded ${i} n=${n} k=${k}`]);
+  }
+  // fields that leave the linear domain: the last stage tiny but not zero
+  // (the last finisher 52 sd clear), and a wholly reversed far-apart field
+  const far = [[[0, 0, 52], [0.5, 0.5, 0.5], [0, 1, 2], 0.5, "a stage below the floor"],
+               [[60, 0, -60, 1], [1e-3, 1e-3, 1e-3, 1e-3], [3, 2, 1, 0], 1e-3, "underflow into logs"]];
+  const S = R._ORDER_STATS;
+  const run = (list, expectFallback) => {
+    const before = { ...S };
+    for (const [m, v, order, b2, label] of list) {
+      const { fast, ref } = R._orderUpdateCheck(m, v, order, b2);
+      const a = [...fast.m, ...fast.v, fast.lz], b = [...ref.m, ...ref.v, ref.lz];
+      same("order step", a.length === b.length && a.every((x, i) => Object.is(x, b[i])), true, `${label}: typed and cached == reference, bit for bit`);
+      if (expectFallback) same("order step", S.fallback > before.fallback, true, `${label}: falls back to the reference pass`);
+    }
+    return { fast: S.fast - before.fast, hits: S.hits - before.hits, fallback: S.fallback - before.fallback };
+  };
+  // in the linear domain every pass is the typed one, so a fault that the
+  // fallback would mask (a wrong row caught only by the shift test) fails here
+  const lin = run(cases, false);
+  same("order step", [lin.fast > 0, lin.hits > 0, lin.fallback], [true, true, 0], "linear cases: typed pass and row-cache hits, no fallback");
+  for (const c of far) run([c], true);
+}
 {
   const c = V.batch_near_certain;
   const lp = FR.designLoglik(c.theta, c.events);
