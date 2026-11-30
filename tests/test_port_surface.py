@@ -430,13 +430,18 @@ def _race_like(name):
                 "jacobian", "polish", "covariance", "nodes", "grammar"))
 
 
-# winning.ratings verbs in the browser port (docs/js/winning/ratings.mjs),
+# winning.ratings verbs in the browser port (docs/js/winning/ratings.mjs and
+# factor_ratings.mjs),
 # held to the python reference by js/ratings/test_parity.mjs on vectors
 # from js/ratings/gen_test_vectors.py, not by parity/gen_vectors.py (#1098).
 # R and Julia do not have them.
 RATINGS_JS = {"updateRankingExact", "orderLoglik", "updateMarket", "walkForward",
               "orderFromPositions", "orderFromPerformance", "orderFromTimes",
-              "positionsFromOrder"}
+              "positionsFromOrder",
+              # factor_ratings.mjs (slice C)
+              "fitDesignRatings", "designSe", "designLoglik", "designObjective",
+              "fitFactorRatings", "factorSe", "factorLoglik", "factorAbilities",
+              "predictFactor", "covariateContrastReport", "sweepOffsetRidge"}
 
 
 def test_port_race_exports_are_all_declared():

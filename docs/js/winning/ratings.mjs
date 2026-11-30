@@ -395,7 +395,14 @@ function orderPass(m, sd, order, L = 2001) {
   const sdmax = Math.max(...order.map(j => sd[j]));
   const lo = Math.min(...order.map(j => m[j] - pad * sdmax));
   const hi = Math.max(...order.map(j => m[j] + pad * sdmax));
-  const x = linspace(lo, hi, L);
+  return _orderPassOnGrid(m, sd, order, linspace(lo, hi, L));
+}
+
+// The pass on a given lattice x, for three or more ranked runners: what
+// nway._order_pass_batch does per row on the grid its batch shares. For
+// factor_ratings.mjs; not a public verb.
+export function _orderPassOnGrid(m, sd, order, x) {
+  const n = order.length, L = x.length;
   const dx = x[1] - x[0];
   const cum = y => {                  // c = cumsum(y)*dx - 0.5*dx*(y + y[0])
     const c = new Array(L); let s = 0;

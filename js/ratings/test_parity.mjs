@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 const here = new URL(".", import.meta.url).pathname;
 const R = await import(here + "../../docs/js/winning/ratings.mjs");
+const FR = await import(here + "../../docs/js/winning/factor_ratings.mjs");
 const V = JSON.parse(readFileSync(here + "test_vectors.json", "utf8"));
 
 let fails = 0, checks = 0;
@@ -183,6 +184,73 @@ rejects(() => R.updateMarginsFull([0, 0], [[1, 0], [0, 1]], { margins: [0, 1], s
 for (const bad of [0, -1, NaN, Infinity, [1, 2], true])
   rejects(() => T().observe(["a", "b"], 0, { order: [0, 1], beta2: bad }), `event beta2 ${String(bad)}`, "beta2 must be");
 rejects(() => T().topK(["a", "b"], 1, { perfomance: true }), "misspelled topK option", "unknown option");
+
+// batch fits (factor_ratings): the objective, gradient, likelihood and standard
+// errors at a given theta agree to rounding; the optimum to the polished MAP.
+for (const c of V.batch_design) {
+  const o = { ridge: c.ridge, weights: c.weights };
+  const t0 = performance.now();
+  const f = FR.fitDesignRatings(c.events, c.n_feat, { ...o, se: true });
+  const ms = performance.now() - t0;
+  same("batch design", f.info.converged, true, `${c.name}: converged`);
+  close("batch design", f.theta, c.theta, 1e-9, `${c.name}: theta`);
+  close("batch design", f.se, c.se, 1e-8, `${c.name}: se at the fit`);
+  close("batch design", FR.designSe(c.theta, c.events, c.n_feat, o), c.se, 1e-11, `${c.name}: se`);
+  close("batch design", FR.designSe(c.theta, c.events, c.n_feat, { ...o, seFor: c.se_for }), c.se_some, 1e-9, `${c.name}: se_for`);
+  const ob = FR.designObjective(c.probe, c.events, c.n_feat, o);
+  close("batch design", ob.value, c.objective, 1e-11, `${c.name}: objective`);
+  close("batch design", ob.grad, c.grad, 1e-10, `${c.name}: gradient`);
+  close("batch design", FR.designLoglik(c.probe, c.events), c.loglik_probe, 1e-10, `${c.name}: loglik`);
+  const far = FR.designLoglik(c.far, c.events);
+  close("batch design", far, c.loglik_far, 1e-9, `${c.name}: loglik far out`);
+  same("batch design", far.filter(v => !(v <= 0)), [], `${c.name}: a probability is at most one (#267)`);
+  // the answer moves when the evidence does: drop the weights, or the position column's ridge
+  const other = c.weights ? { ridge: c.ridge } : { ridge: c.ridge, weights: c.events.map((_, e) => (e % 2 ? 0.25 : 1)) };
+  moved("batch design", c.theta, FR.fitDesignRatings(c.events, c.n_feat, other).theta, `${c.name}: weights move the fit`);
+  console.log(`time  fitDesignRatings ${c.name}: ${ms.toFixed(0)} ms, ${f.info.nIter} Newton steps`);
+}
+for (const c of V.batch_factor) {
+  const o = { ridge: c.ridge };
+  const f = FR.fitFactorRatings(c.events, c.n_entities, c.n_cov, { ...o, se: true });
+  same("batch factor", f.info.converged, true, `${c.name}: converged`);
+  close("batch factor", f.B.flat(), c.B.flat(), 1e-9, `${c.name}: B`);
+  close("batch factor", f.se.flat(), c.se.flat(), 1e-8, `${c.name}: se at the fit`);
+  close("batch factor", FR.factorSe(c.B, c.events, o).flat(), c.se.flat(), 1e-11, `${c.name}: se`);
+  close("batch factor", FR.factorLoglik(c.B, c.events), c.loglik, 1e-10, `${c.name}: loglik`);
+  const [s0, , x0] = c.events[0];
+  close("batch factor", FR.factorAbilities(c.B, s0, x0), c.abilities, 1e-12, `${c.name}: abilities`);
+  close("batch factor", FR.predictFactor(c.B, s0, x0), c.predict, 1e-9, `${c.name}: predict`);
+  const r = FR.covariateContrastReport(c.events, c.n_entities, c.n_cov);
+  const nn = a => a.map(v => (Number.isNaN(v) ? null : v));
+  const ref = c.contrast;
+  same("batch factor", nn(r.share.flat()).map(v => v === null), ref.share.map(v => v === null), `${c.name}: contrast unseen`);
+  close("batch factor", r.share.flat().filter(v => !Number.isNaN(v)), ref.share.filter(v => v !== null), 1e-12, `${c.name}: contrast share`);
+  close("batch factor", r.counts, ref.counts, 0, `${c.name}: contrast counts`);
+  close("batch factor", r.sdObserved, ref.sd_observed, 1e-12, `${c.name}: sd observed`);
+  close("batch factor", r.sdNull, ref.sd_null, 1e-12, `${c.name}: sd null`);
+  same("batch factor", nn(r.ratio).map(v => v === null), ref.ratio.map(v => v === null), `${c.name}: ratio undefined`);
+  close("batch factor", r.ratio.filter(v => !Number.isNaN(v)), ref.ratio.filter(v => v !== null), 1e-12, `${c.name}: ratio`);
+}
+{
+  const c = V.batch_near_certain;
+  const lp = FR.designLoglik(c.theta, c.events);
+  close("batch near-certain", lp, c.loglik, 1e-12, "loglik");
+  same("batch near-certain", lp.filter(v => !(v <= 0)), [], "a probability is at most one (#267)");
+  same("batch near-certain", lp.filter(v => v === 0).length >= c.clamped, true, `${c.clamped} clamped events read exactly 0`);
+}
+{
+  const c = V.batch_design[0];
+  rejects(() => FR.fitDesignRatings(c.events, c.n_feat, { base: "gumbel" }), "batch unported base", "not ported");
+  rejects(() => FR.fitDesignRatings(c.events, c.n_feat, { rigde: 1 }), "batch misspelled option", "unknown option");
+  rejects(() => FR.fitDesignRatings(c.events, c.n_feat, { weights: [1] }), "batch short weights", "one entry per event");
+  rejects(() => FR.fitDesignRatings(c.events, c.n_feat, { weights: c.events.map(() => -1) }), "batch negative weight", "non-negative");
+  rejects(() => FR.fitDesignRatings(c.events, c.n_feat, { ridge: [1] }), "batch short ridge", "one value per feature");
+  rejects(() => FR.fitDesignRatings([[c.events[0][0], [0, 0]]], c.n_feat), "batch repeated row", "repeats");
+  rejects(() => FR.fitDesignRatings([[[[1, NaN]], [0]]], 2), "batch NaN design", "non-finite");
+  rejects(() => FR.fitDesignRatings([], c.n_feat), "batch no events", "no events");
+  rejects(() => FR.fitFactorRatings([[[0, 0], [0, 1], [1]]], 2, 1), "batch repeated entity", "repeats");
+  rejects(() => FR.sweepOffsetRidge(), "batch unported sweep", "not ported");
+}
 
 for (const [f, e] of Object.entries(worst)) console.log(`ok    ${f}: worst rel err ${e.toExponential(2)}`);
 console.log(`${checks - fails}/${checks} checks pass`);
