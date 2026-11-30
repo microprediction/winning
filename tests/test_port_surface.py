@@ -430,6 +430,15 @@ def _race_like(name):
                 "jacobian", "polish", "covariance", "nodes", "grammar"))
 
 
+# winning.ratings verbs in the browser port (docs/js/winning/ratings.mjs),
+# held to the python reference by js/ratings/test_parity.mjs on vectors
+# from js/ratings/gen_test_vectors.py, not by parity/gen_vectors.py (#1098).
+# R and Julia do not have them.
+RATINGS_JS = {"updateRankingExact", "orderLoglik", "updateMarket", "walkForward",
+              "orderFromPositions", "orderFromPerformance", "orderFromTimes",
+              "positionsFromOrder"}
+
+
 def test_port_race_exports_are_all_declared():
     r_exports = set(re.findall(r"^export\((\w+)\)", R_NS, re.M))
     js_exports = set(re.findall(r"export function (\w+)", JS_SRC))
@@ -441,7 +450,7 @@ def test_port_race_exports_are_all_declared():
         n for n in js_exports
         if _race_like(n) and n not in {_camel(v) for v in known_py}
         and n not in {_camel(v) for v in PORT_ONLY["R"]}
-        and n not in PORT_ONLY["js"])
+        and n not in PORT_ONLY["js"] and n not in RATINGS_JS)
     assert not r_undeclared, (
         "R exports race verbs with no declared status:\n  "
         + "\n  ".join(r_undeclared))

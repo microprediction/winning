@@ -261,6 +261,11 @@ jobs:
         # main at 1.01e-5 against its own 2e-6 tolerance until #211, which
         # is exactly how long an ungated suite stays broken (#140).
         run: node js/factor/test_parity.mjs
+      - name: Browser ratings tracker vs python
+        # docs/js/winning/ratings.mjs against vectors from the python
+        # reference (js/ratings/gen_test_vectors.py); tests/
+        # test_js_ratings_vectors.py checks the vectors still describe it
+        run: node js/ratings/test_parity.mjs
       - uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
         with:
           version: '1'

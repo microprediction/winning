@@ -1,0 +1,182 @@
+"""Parity vectors for the browser ratings port (docs/js/winning/ratings.mjs).
+
+Generated from the Python reference, seeded; checked by test_parity.mjs.
+Covers the races-with-margins path (issue #1098): the order converters,
+the exact ordered-statistics likelihood and update, the conjugate contrast
+update on scores and on prices, and whole tracker histories with entities
+joining partway through, zero margins (dead heats) and time gaps.
+
+    OMP_NUM_THREADS=2 python js/ratings/gen_test_vectors.py
+"""
+import json
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+
+from winning.ratings import orders                                    # noqa: E402
+from winning.ratings.nway import order_loglik, update_ranking_exact   # noqa: E402
+from winning.ratings.market import update_market                      # noqa: E402
+from winning.ratings.tracker import AbilityTracker, walk_forward      # noqa: E402
+
+rng = np.random.default_rng(20261129)
+def floats(a):
+    return [float(x) for x in np.asarray(a, dtype=float)]
+
+
+def ints(a):
+    return [int(x) for x in a]
+
+
+out = {"generator": "js/ratings/gen_test_vectors.py", "seed": 20261129}
+
+# -- order converters ------------------------------------------------------
+conv = []
+for k in (2, 3, 5, 9):
+    perf = rng.normal(size=k)
+    conv.append({"perf": floats(perf),
+                 "order_from_performance": ints(orders.order_from_performance(perf)),
+                 "order_from_times": ints(orders.order_from_times(perf)),
+                 "order_from_positions": ints(orders.order_from_positions(perf)),
+                 "positions_from_order": ints(orders.positions_from_order(
+                     orders.order_from_performance(perf)))})
+out["orders"] = conv
+
+# -- exact order likelihood -------------------------------------------------
+ll = []
+for k in range(2, 11):
+    for _ in range(3):
+        m = rng.normal(scale=1.5, size=k)
+        sd = rng.uniform(0.6, 2.2, size=k)
+        order = rng.permutation(k)
+        if k > 3 and rng.random() < 0.4:                 # a partial order
+            order = order[: k - 1 - int(rng.integers(0, 2))]
+        lp, g = order_loglik(m, sd, order)
+        ll.append({"m": floats(m), "sd": floats(sd), "order": ints(order), "logp": float(lp), "grad": floats(g)})
+# named cases: a 9-sd contrast in the pair closed form, a contradicted far-apart
+# field that takes the log-domain pass (#655, #1079), and a long field
+ll.append({"name": "pair 9 sd", "m": [0.0, 9.0 * np.sqrt(2)], "sd": [1.0, 1.0], "order": [0, 1]})
+ll.append({"name": "far apart contradicted", "m": [-27.0, -21.9, 26.1, -34.8],
+           "sd": [1.0, 1.0, 1.0, 1.0], "order": [3, 0, 1, 2]})
+ll.append({"name": "far apart ordered", "m": [30.0, 10.0, -10.0, -30.0],
+           "sd": [1.0, 1.0, 1.0, 1.0], "order": [3, 2, 1, 0]})
+ll.append({"name": "twenty", "m": floats(rng.normal(size=20)), "sd": [1.3] * 20,
+           "order": ints(rng.permutation(20))})
+# winning's own regression cases: #1079 (an intermediate stage loses the
+# shift invariance) and #655 (contradicted orders underflow the linear pass)
+ll.append({"name": "#1079 a", "m": [23.141, 1.712, -32.369, -6.761],
+           "sd": [1.384, 1.296, 0.787, 0.944], "order": [2, 3, 0, 1]})
+ll.append({"name": "#1079 b", "m": [28.034, 8.505, 0.338, -7.7, -18.405],
+           "sd": [0.58, 0.628, 0.889, 1.23, 1.086], "order": [4, 1, 0, 3, 2]})
+for E in (45.0, 50.0):
+    ll.append({"name": f"#655 E={E:g}", "m": floats(np.linspace(-E, E, 4)),
+               "sd": floats(np.sqrt(np.full(4, 2.0))), "order": [0, 1, 2, 3], "points": 4001})
+# a stage of the linear pass underflows to zero: the stage guard's case
+ll.append({"name": "stage underflow", "m": [-114.624, 0.6317, 117.68],
+           "sd": [1.3654, 0.9586, 1.8041], "order": [0, 1, 2]})
+for c in ll[-9:]:
+    lp, g = order_loglik(np.array(c["m"]), np.array(c["sd"]), c["order"], L=c.get("points", 2001))
+    c["logp"], c["grad"] = float(lp), floats(g)
+out["order_loglik"] = ll
+
+# -- exact ranking update ---------------------------------------------------
+ur = []
+for k in range(2, 11):
+    for _ in range(2):
+        m = rng.normal(size=k)
+        v = rng.uniform(0.2, 4.0, size=k)
+        b2 = float(rng.choice([0.5, 1.0, 2.0]))
+        order = rng.permutation(k)
+        if k > 3 and rng.random() < 0.3:
+            order = order[: k - 1]
+        mp, vp = update_ranking_exact(m, v, order, beta2=b2)
+        ur.append({"m": floats(m), "v": floats(v), "beta2": b2, "order": ints(order),
+                   "m_post": floats(mp), "v_post": floats(vp)})
+out["update_ranking_exact"] = ur
+
+# -- conjugate contrast update on scores and on prices ----------------------
+um = []
+for k in range(2, 11):
+    m = rng.normal(size=k)
+    v = rng.uniform(0.2, 4.0, size=k)
+    tau2 = float(rng.choice([0.25, 1.0]))
+    scores = rng.normal(size=k)
+    if k > 2:
+        scores[1] = scores[0]                            # a dead heat: zero margin
+    mp, vp, lz = update_market(m, v, scores, tau2=tau2, invert=lambda s: -np.asarray(s, float))
+    um.append({"kind": "scores", "m": floats(m), "v": floats(v), "tau2": tau2, "obs": floats(scores),
+               "m_post": floats(mp), "v_post": floats(vp), "logZ": float(lz)})
+for k in (2, 3, 5, 8):
+    m = rng.normal(size=k)
+    v = rng.uniform(0.2, 4.0, size=k)
+    p = rng.dirichlet(np.ones(k) * 2.0)
+    mp, vp, lz = update_market(m, v, p, tau2=0.25, D=np.ones(k), base="normal")
+    um.append({"kind": "prices", "m": floats(m), "v": floats(v), "tau2": 0.25, "obs": floats(p),
+               "m_post": floats(mp), "v_post": floats(vp), "logZ": float(lz)})
+out["update_market"] = um
+
+
+# -- tracker histories ------------------------------------------------------
+def history(n_entities, n_contests, kind, lengths_scale=0.4, k_lo=2, k_hi=10):
+    """Races among a growing pool: entity e is available from contest 2e/3, so
+    entities keep joining partway through. Margins in lengths (rounded to the
+    half-length, so dead heats occur) become scores = lengths * scale."""
+    true = rng.normal(size=n_entities)
+    contests, t = [], 0.0
+    for c in range(n_contests):
+        t += float(rng.choice([0.0, 1.0, 1.0, 3.0, 10.0]))
+        pool = [e for e in range(n_entities) if e <= 2 + 1.5 * c]
+        k = int(min(len(pool), rng.integers(k_lo, k_hi + 1)))
+        field = rng.choice(pool, size=k, replace=False)
+        perf = true[field] + rng.normal(size=k)
+        order = np.argsort(-perf, kind="stable")
+        rec = {"runners": [f"e{int(e)}" for e in field], "t": t}
+        if kind == "order" or (kind == "mixed" and c % 2 == 0):
+            rec["order"] = ints(order)
+        else:
+            lengths = np.round(2.0 * (perf.max() - perf) / lengths_scale) / 2.0
+            rec["lengths"] = floats(lengths)
+            rec["scores"] = floats(lengths * lengths_scale)     # min-wins, ability unit
+        contests.append(rec)
+    return contests
+
+
+tr = []
+for name, params, contests in (
+        ("orders, defaults", {}, history(14, 25, "order")),
+        ("margins as scores", {"beta2": 1.0, "drift": 0.05}, history(14, 25, "scores")),
+        ("mixed, slow drift", {"drift": 0.01, "drift_exp": 0.3, "init_var": 2.0},
+         history(20, 30, "mixed")),
+        ("pairs only", {}, history(8, 30, "order", k_lo=2, k_hi=2)),
+        # drift_exp = 0 with repeated times: no elapsed time must mean no drift
+        ("drift_exp 0", {"drift": 0.3, "drift_exp": 0.0}, history(10, 25, "mixed"))):
+    trk = AbilityTracker(**params)
+    steps = []
+    for c in contests:
+        ids = c["runners"]
+        p = trk.predict(ids, c["t"])
+        trk.observe(ids, c["t"], scores=c.get("scores"), order=c.get("order"))
+        steps.append({"predict": floats(p),
+                      "after": {i: list(trk.rating(i)) for i in ids},
+                      "evidence": float(trk.evidence)})
+    tr.append({"name": name, "params": params, "contests": contests, "steps": steps})
+out["tracker"] = tr
+
+wf_contests = history(12, 30, "mixed")
+wf = walk_forward(wf_contests, warmup=10, market_arm=False)
+out["walk_forward"] = {"contests": wf_contests, "warmup": 10,
+                       "log_loss_model": float(wf["log_loss_model"]),
+                       "n_scored": int(wf["n_scored"]), "evidence": float(wf["evidence"])}
+
+
+def build():
+    return out
+
+
+if __name__ == "__main__":
+    path = os.path.join(os.path.dirname(__file__), "test_vectors.json")
+    with open(path, "w") as f:
+        json.dump(out, f, indent=1)
+    print("wrote", path, {k: len(v) if isinstance(v, list) else 1 for k, v in out.items()})
