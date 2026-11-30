@@ -161,8 +161,28 @@ for name, params, contests in (
         steps.append({"predict": floats(p),
                       "after": {i: list(trk.rating(i)) for i in ids},
                       "evidence": float(trk.evidence)})
-    tr.append({"name": name, "params": params, "contests": contests, "steps": steps})
+    ids = sorted({i for c in contests for i in c["runners"]})
+    tops = []
+    for k in sorted({1, 2, 3, len(ids) // 2, len(ids) - 1}):
+        for performance in (False, True):
+            tops.append({"k": k, "performance": performance,
+                         "q": floats(trk.top_k(ids, k, performance=performance))})
+    st = trk.top_stability(ids, 3)
+    tr.append({"name": name, "params": params, "contests": contests, "steps": steps,
+               "ids": ids, "top_k": tops,
+               "stability": {"k": 3, "shown": st["shown"], "p_top": floats(st["p_top"]),
+                             "stability": st["stability"]}})
 out["tracker"] = tr
+
+# a large field: P(top k) over every entity a tracker holds
+big = AbilityTracker()
+for c in history(240, 400, "mixed", k_lo=6, k_hi=10):
+    big.observe(c["runners"], c["t"], scores=c.get("scores"), order=c.get("order"))
+big_ids = sorted(big.state)
+out["top_k_large"] = {"state": [[i, big.state[i].mean, big.state[i].var, big.state[i].last_time]
+                                for i in big_ids],
+                      "cases": [{"k": k, "q": floats(big.top_k(big_ids, k))} for k in (1, 10, 100)],
+                      "stability": big.top_stability(big_ids, 10)["stability"]}
 
 wf_contests = history(12, 30, "mixed")
 wf = walk_forward(wf_contests, warmup=10, market_arm=False)

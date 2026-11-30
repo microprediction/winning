@@ -84,9 +84,31 @@ for (const h of V.tracker) {
   // still match the joining prior on any entity seen only once
   const last = h.steps.at(-1).after;
   moved("tracker", Object.values(last).map(() => 0), Object.values(last).map(r => r[0]), h.name);
+  for (const c of h.top_k) {
+    const q = trk.topK(h.ids, c.k, { performance: c.performance });
+    close("tracker.topK", q, c.q, 1e-8, `${h.name} k=${c.k}${c.performance ? " perf" : ""}`);
+  }
+  const st = trk.topStability(h.ids, h.stability.k);
+  same("tracker.topStability", st.shown, h.stability.shown, `${h.name} shown`);
+  close("tracker.topStability", st.stability, h.stability.stability, 1e-8, h.name);
   // a saved and restored tracker is the same tracker
   const back = R.AbilityTracker.fromJSON(JSON.parse(JSON.stringify(trk.toJSON())));
   same("tracker.json", back.toJSON(), trk.toJSON(), h.name);
+}
+
+{
+  const g = V.top_k_large;
+  const trk = R.AbilityTracker.fromJSON({ drift: 0.02, driftExp: 0.5, initVar: 4, beta2: 1,
+    tau2: 0.25, base: "normal", orderMethod: "exact", evidence: 0, state: g.state });
+  const ids = g.state.map(r => r[0]);
+  for (const c of g.cases) {
+    const t0 = performance.now();
+    const q = trk.topK(ids, c.k);
+    const ms = performance.now() - t0;
+    close("topK large", q, c.q, 1e-8, `n=${ids.length} k=${c.k}`);
+    console.log(`time  topK n=${ids.length} k=${c.k}: ${ms.toFixed(0)} ms`);
+  }
+  close("topK large", trk.topStability(ids, 10).stability, g.stability, 1e-8, "stability");
 }
 
 {
@@ -116,6 +138,8 @@ rejects(() => new R.AbilityTracker({ base: "gumbel" }), "unported base", "not po
 rejects(() => T().observe(["a", "b"], 0, { groups: [1, 1] }), "unported groups", "not ported");
 rejects(() => T().observe(["a", "b"], 0, { scores: [0] }), "short scores", "one entry per entrant");
 rejects(() => R.orderFromPerformance([1, 1]), "tie in converter", "tie");
+rejects(() => T().topK(["a", "b"], 3), "k too large", "k must lie");
+rejects(() => T().topK(["a", "b"], 1, { perfomance: true }), "misspelled topK option", "unknown option");
 
 for (const [f, e] of Object.entries(worst)) console.log(`ok    ${f}: worst rel err ${e.toExponential(2)}`);
 console.log(`${checks - fails}/${checks} checks pass`);

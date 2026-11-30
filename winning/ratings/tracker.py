@@ -511,6 +511,62 @@ class AbilityTracker:
         s = self.state.get(i)
         return None if s is None else (s.mean, float(np.sqrt(s.var)))
 
+    def _when(self, ids: Sequence[str], t: Optional[float]) -> float:
+        if t is not None:
+            return float(t)
+        seen = [self.state[i].last_time for i in ids if i in self.state]
+        return max(seen) if seen else 0.0
+
+    def top_k(self, ids: Sequence[str], k: int, t: Optional[float] = None,
+              performance: bool = False, points: int = 513) -> np.ndarray:
+        """P(entity i is among the k best of `ids`), for each i, under the
+        tracker's belief at one common time t (default: the latest time
+        any of them was seen). An entity last seen before t carries its
+        drift up to t, so this is not the same as reading rating(), which
+        reports each belief as of its own last contest.
+
+        By default this is about ABILITY: the belief N(m, v) alone, the
+        question "is this one of the k best" that a ranking of the field
+        asks. performance=True adds the performance noise beta2, the
+        question "will it finish in the first k of a contest among
+        exactly these entrants", and at k = 1 equals predict(). The beliefs
+        are independent across entities, so this is the engine's top-k race
+        (winning.factor.topk.top_k_probabilities) at locations -m (the race
+        engine is min-wins) and variances v (+ beta2); sum_i P_i = k is
+        checked there. The field may be every entity the tracker holds."""
+        require_distinct(ids, "ids")
+        if len(ids) == 0:
+            raise ValueError("top_k needs at least one entity")
+        k = int(k)
+        if not 1 <= k <= len(ids):
+            raise ValueError(f"k must lie in 1..{len(ids)}; got {k}")
+        tt = self._when(ids, t)
+        self._check_time(ids, tt, "prediction")
+        m, v = self._gather(ids, tt)
+        if self.base != "normal":
+            raise ValueError("top_k is implemented for base='normal' only")
+        if len(ids) == k:
+            return np.ones(len(ids))
+        from ..factor.topk import top_k_probabilities
+        D = v + (self.beta2 if performance else 0.0)
+        return np.asarray(top_k_probabilities(-m, k, D=D, points=points), dtype=float)
+
+    def top_stability(self, ids: Sequence[str], k: int, t: Optional[float] = None,
+                      points: int = 513) -> dict:
+        """How settled the top of the ranking is. `shown` is the k entities
+        with the largest posterior means (ties broken by position in ids),
+        `p_top` their P(among the k best) from top_k, and `stability` the
+        mean of p_top: the expected fraction of the shown top k that truly
+        belongs there. It is 1 when the top k is certain and falls towards
+        k / len(ids) when the field is indistinguishable."""
+        q = self.top_k(ids, k, t=t, points=points)
+        tt = self._when(ids, t)
+        m, _ = self._gather(ids, tt)
+        shown = [int(j) for j in np.argsort(-m, kind="stable")[:int(k)]]
+        p_top = q[shown]
+        return {"shown": [ids[j] for j in shown], "p_top": p_top,
+                "stability": float(p_top.mean()), "top_k": q}
+
 
 def _winner_of(contest) -> Optional[int]:
     if contest.get("scores") is not None:
