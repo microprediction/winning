@@ -116,7 +116,8 @@ for (const [i, c] of V.update_margins_full.entries()) {
   moved("update_margins_full", c.m, c.m_post, `case ${i}`);
   const o = c.opts;
   const r = R.updateMarginsFull(c.m, c.S, { margins: o.margins ?? null, scores: o.scores ?? null,
-    lengthsScale: o.lengths_scale, beta2: o.beta2 ?? 1, transform: o.transform ?? null, measVar: o.meas_var ?? 0 });
+    lengthsScale: o.lengths_scale, beta2: o.beta2 ?? 1, measVar: o.meas_var ?? 0,
+    transform: o.transform_name === "double" ? (L => L.map(x => 2 * x)) : (o.transform ?? null) });
   close("update_margins_full", r.m, c.m_post, 1e-10, `case ${i} m`);
   close("update_margins_full", r.S.flat(), c.S_post.flat(), 1e-10, `case ${i} S`);
   close("update_margins_full", r.logZ, c.logZ, 1e-10, `case ${i} logZ`);

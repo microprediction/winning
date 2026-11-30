@@ -208,6 +208,11 @@ for k in (2, 3, 5, 8):
         umf.append({"m": floats(m), "S": [floats(r) for r in S],
                     "opts": {k2: (floats(v) if isinstance(v, np.ndarray) else v) for k2, v in kw.items()},
                     "m_post": floats(mp), "S_post": [floats(r) for r in Sp], "logZ": float(lz)})
+    # a callable transform: 2 L is the same observation as lengths_scale 2, and must cost the same; the winner's
+    # coordinate is pinned, so its g' is not in the Jacobian (#95). The JS side passes the same function by name.
+    mp, Sp, lz = update_margins_full(m, S, margins=margins, lengths_scale=0.5, transform=lambda L: 2.0 * np.asarray(L))
+    umf.append({"m": floats(m), "S": [floats(r) for r in S], "opts": {"margins": floats(margins), "lengths_scale": 0.5,
+                "transform_name": "double"}, "m_post": floats(mp), "S_post": [floats(r) for r in Sp], "logZ": float(lz)})
 out["update_margins_full"] = umf
 
 

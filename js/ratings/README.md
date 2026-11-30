@@ -19,6 +19,14 @@ Ported:
 - `updateRankingExact`, `orderLoglik`, `updateMarket` (uniform tau2).
 - The `orders.py` converters.
 
+The dense filter's conjugate paths (slice B1): `rateHistory` on margins,
+scores and market prices, with `updateMarginsFull` and `diffuseFull`. That
+is a full-covariance belief over every entity, for small closed fields;
+resumed state equals a single pass. Orders and winners in the dense filter
+(the factor-node mixture) and `predict_race` (a covariance race) are slice
+B2, deferred until a closed field with order-only data needs them. They are
+refused by name.
+
 Races with margins: pass `scores` as performances on the ability unit,
 min-wins. For margins in lengths behind the winner, that is
 `lengths * scale` with the scale calibrated as CLAUDE.md describes. A

@@ -526,7 +526,11 @@ export function psdRepair(S) {
 }
 
 // history.diffuse_full: OU drift toward the population prior
-export function diffuseFull(m, S, { dt = 1, timescale = 200, priorMean = 0, priorVar = 1 } = {}) {
+const DIFFUSE_FULL_OPTS = new Set(["dt", "timescale", "priorMean", "priorVar"]);
+
+export function diffuseFull(m, S, opts = {}) {
+  checkOpts(opts, DIFFUSE_FULL_OPTS, "diffuseFull");
+  const { dt = 1, timescale = 200, priorMean = 0, priorVar = 1 } = opts;
   const lam = Math.exp(-dt / timescale);
   return {
     m: m.map(x => priorMean + lam * (x - priorMean)),
