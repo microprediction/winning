@@ -497,8 +497,8 @@ function orderEvidence(m, v, order, beta2) {
 const TRACKER_OPTS = new Set(["drift", "driftExp", "initVar", "beta2", "tau2",
                               "base", "orderMethod", "rho"]);
 const OBSERVE_OPTS = new Set(["scores", "order", "prices", "winner", "groups",
-                              "prefix", "top", "memberOfTop"]);
-const PREDICT_OPTS = new Set(["points", "groups"]);
+                              "prefix", "top", "memberOfTop", "beta2"]);
+const PREDICT_OPTS = new Set(["points", "groups", "beta2"]);
 const TOP_K_OPTS = new Set(["t", "performance", "points"]);
 const TOP_STABILITY_OPTS = new Set(["t", "points"]);
 
@@ -534,6 +534,17 @@ export class AbilityTracker {
     }
   }
 
+  // one observation's performance noise: the tracker's, or the event's own
+  // (a scalar: a judge class is a property of the event, not of an entrant)
+  _eventBeta2(beta2) {
+    if (beta2 == null) return this.beta2;
+    if (typeof beta2 !== "number")
+      throw new Error(`beta2 must be one number for the event; got ${JSON.stringify(beta2)}`);
+    if (!Number.isFinite(beta2) || beta2 <= 0)
+      throw new Error(`beta2 must be a finite number > 0; got ${beta2}`);
+    return beta2;
+  }
+
   _gather(ids, t) {
     const m = [], v = [];
     for (const i of ids) {
@@ -552,19 +563,20 @@ export class AbilityTracker {
 
   predict(ids, t, opts = {}) {
     checkOpts(opts, PREDICT_OPTS, "predict");
-    const { points = 257, groups = null } = opts;
+    const { points = 257, groups = null, beta2 = null } = opts;
     if (groups != null) throw new Error("predict: groups (block correlation) is not ported to the browser yet");
     ids = asArray(ids, "ids");
     requireDistinct(ids, "ids");
     this._checkTime(ids, t, "prediction");
+    const eb2 = this._eventBeta2(beta2);
     const [m, v] = this._gather(ids, t);
-    return raceProbabilities(m.map(x => -x), { D: v.map(x => x + this.beta2), points });
+    return raceProbabilities(m.map(x => -x), { D: v.map(x => x + eb2), points });
   }
 
   observe(ids, t, opts = {}) {
     checkOpts(opts, OBSERVE_OPTS, "observe");
     const { scores = null, order = null, prices = null, winner = null, groups = null,
-            prefix = null, top = null, memberOfTop = null } = opts;
+            prefix = null, top = null, memberOfTop = null, beta2 = null } = opts;
     const given = [["order", order], ["prefix", prefix], ["top", top],
                    ["memberOfTop", memberOfTop], ["winner", winner]].filter(([, x]) => x != null).map(([k]) => k);
     if (given.length > 1)
@@ -585,18 +597,19 @@ export class AbilityTracker {
       if (bad >= 0)
         throw new Error(`${name}[${bad}] = ${a[bad]} is not finite (${a.filter(x => !Number.isFinite(x)).length} of ${n} are). A tracker folds evidence into state it keeps, so this would leave every entity's rating NaN and no later contest would recover it.`);
     }
+    const eb2 = this._eventBeta2(beta2);
     let [m, v] = this._gather(ids, t);
     if (prices != null) {
-      const r = updateMarket(m, v, prices, { tau2: this.tau2, D: new Array(n).fill(this.beta2), base: this.base });
+      const r = updateMarket(m, v, prices, { tau2: this.tau2, D: new Array(n).fill(eb2), base: this.base });
       ({ m, v } = r); this.evidence += r.logZ;
     }
     if (scores != null) {
-      const r = updateMarket(m, v, scores, { tau2: this.beta2, invert: s => asArray(s, "scores").map(x => -Number(x)) });
+      const r = updateMarket(m, v, scores, { tau2: eb2, invert: s => asArray(s, "scores").map(x => -Number(x)) });
       ({ m, v } = r); this.evidence += r.logZ;
     } else if (order != null) {
       const o = asOrder(order, n);
-      const lz = orderEvidence(m, v, o, this.beta2);
-      ({ m, v } = updateRankingExact(m, v, o, { beta2: this.beta2 }));
+      const lz = orderEvidence(m, v, o, eb2);
+      ({ m, v } = updateRankingExact(m, v, o, { beta2: eb2 }));
       this.evidence += lz;
     }
     this._store(ids, m, v, t);
@@ -688,7 +701,7 @@ export function walkForward(contests, opts = {}) {
   contests.forEach((c, i) => {
     const ids = c.runners, t = Number(c.t ?? 0), w = winnerOf(c);
     if (i >= warmup && w != null) {
-      const p = trk.predict(ids, t);
+      const p = trk.predict(ids, t, { beta2: c.beta2 ?? null });
       llModel += Math.log(Math.max(p[w], 1e-12));
       const rec = { i, pModel: p, winner: w };
       if (c.p_market != null) {
@@ -700,7 +713,8 @@ export function walkForward(contests, opts = {}) {
     }
     trk.observe(ids, t, { scores: c.scores ?? null, order: c.order ?? null,
                           winner: c.winner ?? null,
-                          prices: marketArm ? (c.p_market ?? null) : null });
+                          prices: marketArm ? (c.p_market ?? null) : null,
+                          beta2: c.beta2 ?? null });
   });
   return { logLossModel: llModel, logLossMarket: llMarket, nScored, records,
            tracker: trk, evidence: trk.evidence };

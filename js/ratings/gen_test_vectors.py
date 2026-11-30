@@ -119,7 +119,7 @@ out["update_market"] = um
 
 
 # -- tracker histories ------------------------------------------------------
-def history(n_entities, n_contests, kind, lengths_scale=0.4, k_lo=2, k_hi=10):
+def history(n_entities, n_contests, kind, lengths_scale=0.4, k_lo=2, k_hi=10, classes=()):
     """Races among a growing pool: entity e is available from contest 2e/3, so
     entities keep joining partway through. Margins in lengths (rounded to the
     half-length, so dead heats occur) become scores = lengths * scale."""
@@ -133,6 +133,8 @@ def history(n_entities, n_contests, kind, lengths_scale=0.4, k_lo=2, k_hi=10):
         perf = true[field] + rng.normal(size=k)
         order = np.argsort(-perf, kind="stable")
         rec = {"runners": [f"e{int(e)}" for e in field], "t": t}
+        if classes:
+            rec["beta2"] = classes[c % len(classes)]       # a judge class per event
         if kind == "order" or (kind == "mixed" and c % 2 == 0):
             rec["order"] = ints(order)
         else:
@@ -151,13 +153,16 @@ for name, params, contests in (
          history(20, 30, "mixed")),
         ("pairs only", {}, history(8, 30, "order", k_lo=2, k_hi=2)),
         # drift_exp = 0 with repeated times: no elapsed time must mean no drift
-        ("drift_exp 0", {"drift": 0.3, "drift_exp": 0.0}, history(10, 25, "mixed"))):
+        ("drift_exp 0", {"drift": 0.3, "drift_exp": 0.0}, history(10, 25, "mixed")),
+        # judge classes: per-event performance noise
+        ("event noise", {}, history(14, 30, "mixed", classes=(1.0, 4.0, 0.5)))):
     trk = AbilityTracker(**params)
     steps = []
     for c in contests:
         ids = c["runners"]
-        p = trk.predict(ids, c["t"])
-        trk.observe(ids, c["t"], scores=c.get("scores"), order=c.get("order"))
+        p = trk.predict(ids, c["t"], beta2=c.get("beta2"))
+        trk.observe(ids, c["t"], scores=c.get("scores"), order=c.get("order"),
+                    beta2=c.get("beta2"))
         steps.append({"predict": floats(p),
                       "after": {i: list(trk.rating(i)) for i in ids},
                       "evidence": float(trk.evidence)})
@@ -184,7 +189,7 @@ out["top_k_large"] = {"state": [[i, big.state[i].mean, big.state[i].var, big.sta
                       "cases": [{"k": k, "q": floats(big.top_k(big_ids, k))} for k in (1, 10, 100)],
                       "stability": big.top_stability(big_ids, 10)["stability"]}
 
-wf_contests = history(12, 30, "mixed")
+wf_contests = history(12, 30, "mixed", classes=(1.0, 3.0))
 wf = walk_forward(wf_contests, warmup=10, market_arm=False)
 out["walk_forward"] = {"contests": wf_contests, "warmup": 10,
                        "log_loss_model": float(wf["log_loss_model"]),

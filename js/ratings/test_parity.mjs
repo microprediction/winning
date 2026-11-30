@@ -71,10 +71,11 @@ for (const h of V.tracker) {
   const trk = new R.AbilityTracker(camel(h.params));
   h.contests.forEach((c, j) => {
     const s = h.steps[j];
-    const p = trk.predict(c.runners, c.t);
+    const p = trk.predict(c.runners, c.t, { beta2: c.beta2 ?? null });
     // the forward race map at 257 points: the engine's own parity tolerance
     close("tracker.predict", p, s.predict, 1e-9, `${h.name} #${j}`);
-    trk.observe(c.runners, c.t, { scores: c.scores ?? null, order: c.order ?? null });
+    trk.observe(c.runners, c.t, { scores: c.scores ?? null, order: c.order ?? null,
+                                  beta2: c.beta2 ?? null });
     const got = c.runners.map(i => trk.rating(i)).flat();
     const want = c.runners.map(i => s.after[i]).flat();
     close("tracker.ratings", got, want, 1e-7, `${h.name} #${j}`);
@@ -139,6 +140,8 @@ rejects(() => T().observe(["a", "b"], 0, { groups: [1, 1] }), "unported groups",
 rejects(() => T().observe(["a", "b"], 0, { scores: [0] }), "short scores", "one entry per entrant");
 rejects(() => R.orderFromPerformance([1, 1]), "tie in converter", "tie");
 rejects(() => T().topK(["a", "b"], 3), "k too large", "k must lie");
+for (const bad of [0, -1, NaN, Infinity, [1, 2], true])
+  rejects(() => T().observe(["a", "b"], 0, { order: [0, 1], beta2: bad }), `event beta2 ${String(bad)}`, "beta2 must be");
 rejects(() => T().topK(["a", "b"], 1, { perfomance: true }), "misspelled topK option", "unknown option");
 
 for (const [f, e] of Object.entries(worst)) console.log(`ok    ${f}: worst rel err ${e.toExponential(2)}`);
