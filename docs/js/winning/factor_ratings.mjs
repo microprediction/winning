@@ -270,35 +270,68 @@ function orderBatch(Ms, n) {
 // stage, #655, or a broken shift invariance, #1079); the caller then runs the
 // shared pass, which reruns in logs.
 const ORDER_TINY = 1e-250, ORDER_SHIFT_TOL = 1e-6, SQ2PI = Math.sqrt(2 * Math.PI);
-function fastOrderRow(M, n, x) {
-  const L = x.length, dx = x[1] - x[0], K = M.length;
-  const g = [], dg = [];
-  for (let t = 0; t < n; t++) {
-    const gr = new Float64Array(L), dgr = new Float64Array(L), m = M[t];
-    for (let i = 0; i < L; i++) {
-      const z = (x[i] - m) / 1;
-      const gi = Math.exp(-0.5 * z * z) / (1 * SQ2PI);
-      gr[i] = gi; dgr[i] = gi * z / 1;
+// The unit normal density at x - m and its m-derivative on the uniform grid x,
+// by recurrence: with step h, g(i + 1) = g(i) r(i) and r(i + 1) = r(i) exp(-h^2).
+// It restarts exactly every GAUSS_BLOCK points, so the error is a few ulps; a
+// block whose density falls below GAUSS_FLOOR at either end is computed point
+// by point, so the underflow tests and the log-domain fallbacks see the values
+// they would.
+const GAUSS_BLOCK = 32, GAUSS_FLOOR = 1e-280;
+function gaussRow(x, m, gr, dgr) {
+  const L = x.length, h = (x[L - 1] - x[0]) / (L - 1), q = Math.exp(-h * h);
+  const exact = i => { const z = (x[i] - m) / 1; const gi = Math.exp(-0.5 * z * z) / (1 * SQ2PI); gr[i] = gi; dgr[i] = gi * z / 1; return gi; };
+  for (let b = 0; b < L; b += GAUSS_BLOCK) {
+    const e = Math.min(b + GAUSS_BLOCK, L) - 1;
+    const gb = exact(b);
+    if (e === b) continue;
+    if (gb < GAUSS_FLOOR || Math.exp(-0.5 * (x[e] - m) ** 2) / SQ2PI < GAUSS_FLOOR) { for (let i = b + 1; i <= e; i++) exact(i); continue; }
+    const z0 = x[b] - m;
+    let gi = gb, r = Math.exp(-z0 * h - 0.5 * h * h);
+    for (let i = b + 1; i <= e; i++) {
+      gi *= r; r *= q;
+      gr[i] = gi; dgr[i] = gi * (x[i] - m);
     }
-    g.push(gr); dg.push(dgr);
   }
+}
+
+// cache (optional): a Map for this grid x, from a mean to its rows. The rows
+// are read and never written, so rows shared between calls give the same
+// result bit for bit.
+function fastOrderRow(M, n, x, cache = null) {
+  const L = x.length, dx = x[1] - x[0], K = M.length;
+  const g = [], dg = [], gmx = [];
   const max = a => { let v = -Infinity; for (let i = 0; i < a.length; i++) if (a[i] > v) v = a[i]; return v; };
   const dot = (a, b) => { let v = 0; for (let i = 0; i < a.length; i++) v += a[i] * b[i]; return v; };
+  for (let t = 0; t < n; t++) {
+    let rows = cache?.get(M[t]);
+    if (rows === undefined) {
+      rows = [new Float64Array(L), new Float64Array(L)];
+      gaussRow(x, M[t], rows[0], rows[1]);
+      rows.push(max(rows[0]));                // the row's maximum, for the underflow tests
+      cache?.set(M[t], rows);
+    }
+    g.push(rows[0]); dg.push(rows[1]); gmx.push(rows[2]);
+  }
   const T = new Array(n + 1), sT = new Float64Array(n + 1);
-  const Fl = new Float64Array(L), ml = M[n - 1];
-  for (let i = 0; i < L; i++) Fl[i] = ndtr((x[i] - ml) / 1);
+  const ml = M[n - 1];
+  let Fl = cache?.get(`F${ml}`);
+  if (Fl === undefined) {
+    Fl = new Float64Array(L);
+    for (let i = 0; i < L; i++) Fl[i] = ndtr((x[i] - ml) / 1);
+    cache?.set(`F${ml}`, Fl);
+  }
   T[n] = Fl;
   for (let t = n - 1; t > 1; t--) {
     const gt = g[t - 1], Tn = T[t + 1], c = new Float64Array(L);
     const y0 = gt[0] * Tn[0];
     let s = 0, mx = -Infinity;
     for (let i = 0; i < L; i++) { const y = gt[i] * Tn[i]; s += y; const v = s * dx - 0.5 * dx * (y + y0); c[i] = v; if (v > mx) mx = v; }
-    if (mx <= ORDER_TINY * max(gt) * dx) return null;
+    if (mx <= ORDER_TINY * gmx[t - 1] * dx) return null;
     for (let i = 0; i < L; i++) c[i] = c[i] / mx;
     T[t] = c; sT[t] = sT[t + 1] + Math.log(mx);
   }
   const rawP = dot(g[0], T[2]) * dx;
-  if (rawP <= ORDER_TINY * max(g[0]) * dx) return null;
+  if (rawP <= ORDER_TINY * gmx[0] * dx) return null;
   const logP = Math.log(rawP) + sT[2];
   const grad = new Array(K).fill(0);
   grad[0] = dot(dg[0], T[2]) * dx / rawP;
@@ -318,7 +351,7 @@ function fastOrderRow(M, n, x) {
     const un = new Float64Array(L);
     let mx = -Infinity;
     for (let i = 0; i < L; i++) { const v = w[i] * gt[i]; un[i] = v; if (v > mx) mx = v; }
-    if (mx <= ORDER_TINY * max(w) * max(gt)) return null;
+    if (mx <= ORDER_TINY * max(w) * gmx[t - 1]) return null;
     for (let i = 0; i < L; i++) un[i] = un[i] / mx;
     u = un;
   }
@@ -378,7 +411,7 @@ function loglikTerms(theta, st) {
 
 // Per-event (K, K) Hessians in mu-space: analytic for K = 2, else central
 // differences of the lattice gradient, both copies of a chunk in ONE pass.
-function hessianBlocks(theta, st) {
+function hessianBlocks(theta, st, cached = true) {
   const mu = matvec(st, theta);
   const blocks = new Array(st.nEvents);
   for (const { K, n, idx } of st.groups) {
@@ -398,6 +431,11 @@ function hessianBlocks(theta, st) {
       const es = idx.slice(c0, c0 + chunk);
       const Mc = es.map(e => { const M = eventMeans(st, mu, e); return M.map(v => v - M[0]); });
       const Ec = es.length;
+      if (n >= 3 && cached) {
+        const H = hessianChunkCached(Mc, n, K);
+        es.forEach((e, i) => { blocks[e] = H[i].map((row, r) => row.map((v, q) => 0.5 * (v + H[i][q][r]))); });
+        continue;
+      }
       const H = es.map(() => Array.from({ length: K }, () => new Array(K).fill(0)));
       for (let j = 0; j < K; j++) {
         const plus = Mc.map(M => M.map((v, q) => (q === j ? v + FD_STEP : v + 0)));
@@ -411,6 +449,48 @@ function hessianBlocks(theta, st) {
     }
   }
   return blocks;
+}
+
+// The finite-difference Hessians of one chunk for n >= 3 ranked rows: the same
+// copies, grids and arithmetic as latticeTerms on [...plus, ...minus] for each
+// column j, taken event by event so that one event's rows can be cached across
+// its 2K copies. A copy changes one column (or, for j = 0, shifts the rest
+// through the origin), so most of its density rows and its last finisher's
+// CDF are rows already computed on the same grid.
+function hessianChunkCached(Mc, n, K) {
+  const Ec = Mc.length;
+  const sd = new Array(K).fill(1);
+  const order = Array.from({ length: n }, (_, i) => i);
+  const sub0 = M => M.map(v => v - M[0]);
+  const copies = [], grids = [], byKey = new Map();
+  for (let j = 0; j < K; j++) {
+    const plus = Mc.map(M => sub0(M.map((v, q) => (q === j ? v + FD_STEP : v + 0))));
+    const minus = Mc.map(M => sub0(M.map((v, q) => (q === j ? v - FD_STEP : v - 0))));
+    let lo = Infinity, hi = -Infinity;
+    for (const M of plus) for (let q = 0; q < n; q++) { lo = Math.min(lo, M[q] - 8); hi = Math.max(hi, M[q] + 8); }
+    for (const M of minus) for (let q = 0; q < n; q++) { lo = Math.min(lo, M[q] - 8); hi = Math.max(hi, M[q] + 8); }
+    const key = `${lo}|${hi}`;
+    if (!byKey.has(key)) { const x = linspace(lo, hi, LATTICE_L); byKey.set(key, { x, xs: Float64Array.from(x), id: byKey.size }); }
+    copies.push([plus, minus]); grids.push(byKey.get(key));
+  }
+  const pass = (M, grid, cache) => {
+    const [lp, g] = fastOrderRow(M, n, grid.xs, cache) ?? _orderPassOnGrid(M, sd, order, grid.x);
+    let s = 0; for (let q = 1; q < g.length; q++) s += g[q];
+    g[0] = -s;
+    return [lp, g];
+  };
+  return Mc.map((_, i) => {
+    const caches = new Map();
+    const cacheFor = grid => { if (!caches.has(grid.id)) caches.set(grid.id, new Map()); return caches.get(grid.id); };
+    const H = Array.from({ length: K }, () => new Array(K).fill(0));
+    for (let j = 0; j < K; j++) {
+      const grid = grids[j], cache = cacheFor(grid);
+      const [, gp] = pass(copies[j][0][i], grid, cache);
+      const [, gm] = pass(copies[j][1][i], grid, cache);
+      for (let r = 0; r < K; r++) H[r][j] = (gp[r] - gm[r]) / (2 * FD_STEP);
+    }
+    return H;
+  });
 }
 
 // diag(lam) - Z' blockdiag(w_e H_e) Z, dense.
@@ -505,14 +585,30 @@ const maxAbs = a => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
 // Newton on the penalised Hessian with a backtracking line search; gradient
 // steps where the Hessian is not positive definite (a zero ridge).
+//
+// A Hessian costs 2K lattice passes per event against one for a gradient, so it
+// is reused across steps (the chord method) while the gradient falls at least
+// tenfold a step, and recomputed when it does not. Near the optimum the Hessian
+// changes little, so the steps there cost a gradient each. The returned
+// Hessian is reused for the standard errors when it was formed within 1e-9 of
+// the optimum, and recomputed there otherwise.
+const CHORD_RATE = 0.1;
+const SE_REUSE = 1e-9;
 function fit(st, lam, w, nIter, theta0, gtol) {
   let theta = theta0 == null ? new Array(st.nFeat).fill(0) : asFinite(theta0, "theta0");
   if (theta.length !== st.nFeat) throw new Error(`theta0 must have length ${st.nFeat}`);
   let cur = objective(theta, st, lam, w);
   let it = 0, converged = maxAbs(cur.grad) <= gtol, message = converged ? "gradient below tolerance" : "iteration limit";
+  let A = null, L = null, at = null, hessians = 0, before = Infinity;
   while (!converged && it < nIter) {
     it++;
-    const L = st.nFeat <= DENSE_MAX ? cholesky(penalisedHessian(theta, st, lam, w)) : null;
+    const g0 = maxAbs(cur.grad);
+    if (A === null || g0 > CHORD_RATE * before) {
+      A = penalisedHessian(theta, st, lam, w);
+      L = st.nFeat <= DENSE_MAX ? cholesky(A) : null;
+      at = theta; hessians++;
+    }
+    before = g0;
     const d = L === null ? cur.grad.map(g => -g) : cholSolve(L, cur.grad.map(g => -g));
     const slope = d.reduce((s, v, i) => s + v * cur.grad[i], 0);
     // The lattice objective is smooth to about 1e-11 relative (the grid's ends
@@ -537,7 +633,8 @@ function fit(st, lam, w, nIter, theta0, gtol) {
     theta = next.cand; cur = next.o;
     if (maxAbs(cur.grad) <= gtol) { converged = true; message = "gradient below tolerance"; }
   }
-  return { theta, info: { objective: cur.value, nIter: it, converged, message, loglik: cur.loglik, ridge: lam, maxGrad: maxAbs(cur.grad) } };
+  const hessian = A !== null && maxAbs(theta.map((v, i) => v - at[i])) <= SE_REUSE ? A : null;
+  return { theta, hessian, info: { objective: cur.value, nIter: it, converged, message, loglik: cur.loglik, ridge: lam, maxGrad: maxAbs(cur.grad), hessians } };
 }
 
 /* ---- public: design form ------------------------------------------------ */
@@ -556,9 +653,9 @@ export function fitDesignRatings(events, nFeat, opts = {}) {
   const st = stack(designTriplets(events, nFeat), nFeat);
   const lam = asRidge(ridge, nFeat);
   const w = asEventWeights(weights, st.nEvents);
-  const { theta, info } = fit(st, lam, w, asCount(nIter, "nIter"), theta0, gtol);
+  const { theta, hessian, info } = fit(st, lam, w, asCount(nIter, "nIter"), theta0, gtol);
   const out = { theta, info };
-  if (se) out.se = diagInverse(penalisedHessian(theta, st, lam, w)).map(Math.sqrt);
+  if (se) out.se = diagInverse(hessian ?? penalisedHessian(theta, st, lam, w)).map(Math.sqrt);
   return out;
 }
 
@@ -585,6 +682,15 @@ export function designLoglik(theta, events, opts = {}) {
   const th = asFinite(theta, "theta");
   const st = stack(designTriplets(events, th.length), th.length);
   return loglikTerms(th, st)[0];
+}
+
+// The per-event Hessian blocks at theta, with the row cache and without it.
+// Not a public verb: the parity check holds the two equal bit for bit, which
+// catches a wrong cache key whatever its effect on a standard error.
+export function _hessianCacheCheck(theta, events, nFeat) {
+  const th = asFinite(theta, "theta");
+  const st = stack(designTriplets(events, nFeat), nFeat);
+  return { cached: hessianBlocks(th, st, true), uncached: hessianBlocks(th, st, false) };
 }
 
 const OBJECTIVE_OPTS = new Set(["ridge", "weights", "base"]);
@@ -629,9 +735,9 @@ export function fitFactorRatings(events, nEntities, nCov, opts = {}) {
   const lam = asRidge(factorRidge(ridge, nEntities, nCov), p);
   const w = asEventWeights(weights, st.nEvents);
   const theta0 = B0 == null ? null : Array.from(B0).flatMap(r => Array.from(r));
-  const { theta, info } = fit(st, lam, w, asCount(nIter, "nIter"), theta0, gtol);
+  const { theta, hessian, info } = fit(st, lam, w, asCount(nIter, "nIter"), theta0, gtol);
   const out = { B: reshape(theta, nCov), info };
-  if (se) out.se = reshape(diagInverse(penalisedHessian(theta, st, lam, w)).map(Math.sqrt), nCov);
+  if (se) out.se = reshape(diagInverse(hessian ?? penalisedHessian(theta, st, lam, w)).map(Math.sqrt), nCov);
   return out;
 }
 
