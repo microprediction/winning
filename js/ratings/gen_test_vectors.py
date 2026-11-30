@@ -189,6 +189,71 @@ out["top_k_large"] = {"state": [[i, big.state[i].mean, big.state[i].var, big.sta
                       "cases": [{"k": k, "q": floats(big.top_k(big_ids, k))} for k in (1, 10, 100)],
                       "stability": big.top_stability(big_ids, 10)["stability"]}
 
+# -- the dense filter, conjugate paths (slice B1) -----------------------------
+from winning.ratings.history import rate_history, update_margins_full   # noqa: E402
+
+umf = []
+for k in (2, 3, 5, 8):
+    m = rng.normal(size=k)
+    Lr = rng.normal(size=(k, k))
+    S = Lr @ Lr.T / k + 0.3 * np.eye(k)
+    margins = np.abs(rng.normal(size=k)) * 3.0
+    margins[int(rng.integers(k))] = 0.0
+    if k > 2:
+        margins[(int(np.argmin(margins)) + 1) % k] = 0.0            # a dead heat with the winner
+    for kw in ({"margins": margins, "lengths_scale": 0.3},
+               {"scores": rng.normal(size=k), "lengths_scale": 1.0, "beta2": 2.0},
+               {"margins": margins, "lengths_scale": 0.5, "transform": 2.0, "meas_var": 0.1}):
+        mp, Sp, lz = update_margins_full(m, S, **kw)
+        umf.append({"m": floats(m), "S": [floats(r) for r in S],
+                    "opts": {k2: (floats(v) if isinstance(v, np.ndarray) else v) for k2, v in kw.items()},
+                    "m_post": floats(mp), "S_post": [floats(r) for r in Sp], "logZ": float(lz)})
+out["update_margins_full"] = umf
+
+
+def dense_history(n_entities, n_races, kinds, k_lo=3, k_hi=6):
+    true = rng.normal(size=n_entities)
+    races, t = [], 0.0
+    for c in range(n_races):
+        t += float(rng.choice([0.0, 1.0, 5.0, 40.0]))
+        pool = [e for e in range(n_entities) if e <= 3 + c]
+        k = int(min(len(pool), rng.integers(k_lo, k_hi + 1)))
+        field = rng.choice(pool, size=k, replace=False)
+        perf = true[field] + rng.normal(size=k)
+        race = {"runners": [f"d{int(e)}" for e in field], "t": t}
+        kind = kinds[c % len(kinds)]
+        if kind == "margins":
+            race["margins"] = floats(np.round(2 * (perf.max() - perf)) / 2)
+        else:
+            race["scores"] = floats(perf)
+        if "prices" in kinds and c % 3 == 0:
+            race["p_market"] = floats(rng.dirichlet(np.ones(k) * 3.0))
+        races.append(race)
+    return races
+
+
+dh = []
+for name, params, races in (
+        ("margins", {"lengths_scale": 0.4}, dense_history(9, 20, ["margins"])),
+        ("scores, drift", {"lengths_scale": 1.0, "timescale": 30.0, "prior_var": 2.0}, dense_history(8, 20, ["scores"])),
+        ("mixed with prices", {"lengths_scale": 0.4, "tau2": 0.5}, dense_history(8, 18, ["margins", "scores", "prices"])),
+        ("asinh margins", {"lengths_scale": 0.4, "transform": 3.0, "meas_var": 0.05}, dense_history(7, 16, ["margins"]))):
+    steps = []
+    state = None
+    for race in races:
+        kw = dict(params)
+        if state is None:
+            ratings, lz, state = rate_history([race], return_state=True, **kw)
+        else:
+            ratings, lz, state = rate_history([race], state=state, return_state=True,
+                                              **{k2: v for k2, v in kw.items()
+                                                 if k2 not in ("prior_mean", "prior_var", "timescale")})
+        steps.append({"ratings": {r: list(v) for r, v in ratings.items()}, "logZ": float(lz)})
+    whole, lz_whole = rate_history(races, **params)
+    dh.append({"name": name, "params": params, "races": races, "steps": steps,
+               "whole": {r: list(v) for r, v in whole.items()}, "logZ": float(lz_whole)})
+out["rate_history"] = dh
+
 wf_contests = history(12, 30, "mixed", classes=(1.0, 3.0))
 wf = walk_forward(wf_contests, warmup=10, market_arm=False)
 out["walk_forward"] = {"contests": wf_contests, "warmup": 10,
