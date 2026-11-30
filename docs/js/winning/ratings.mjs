@@ -22,7 +22,7 @@
 // better); the race engine speaks min-wins, so predict prices -m. A dead heat
 // is a zero margin and goes through the scores path unchanged.
 
-import { ndtr, logndtr, checkOpts } from "./core.mjs";
+import { ndtr, logndtr, checkOpts, asLoadings } from "./core.mjs";
 import { raceProbabilities, abilitiesFromRace } from "./races.mjs";
 import { topKProbabilities } from "./topk.mjs";
 
@@ -208,8 +208,14 @@ function symEig(A) {
 }
 
 export function contrastGaussianLogZ(r, M, scale = null) {
+  return contrastGaussian(r, M, scale).logZ;
+}
+
+// ratings/_contrast.py::contrast_gaussian: the evidence of the centred residual
+// r under N(0, M) on the contrast space, and the pseudo-inverse of M there.
+export function contrastGaussian(r, M, scale = null) {
   const k = r.length;
-  if (k < 2) return 0;
+  if (k < 2) return { logZ: 0, Minv: Array.from({ length: k }, () => new Array(k).fill(0)) };
   const B = contrastBasis(k);
   const MB = M.map(row => B[0].map((_, j) => row.reduce((s, x, i) => s + x * B[i][j], 0)));
   const Mc = B[0].map((_, a) => B[0].map((_, b) => {
@@ -235,7 +241,11 @@ export function contrastGaussianLogZ(r, M, scale = null) {
   for (let c = 0; c < lam.length; c++) if (keep[c]) {
     q += z[c] * z[c] / lam[c]; ld += Math.log(lam[c]); nk++;
   }
-  return -0.5 * (q + ld + nk * Math.log(2 * Math.PI));
+  // W = B U[:, keep]; Minv = (W / lam) W'
+  const cols = lam.map((_, c) => c).filter(c => keep[c]);
+  const W = B.map(row => cols.map(c => row.reduce((s, x, i) => s + x * U[i][c], 0)));
+  const Minv = W.map(wi => W.map(wj => cols.reduce((s, c, t) => s + wi[t] * wj[t] / lam[c], 0)));
+  return { logZ: -0.5 * (q + ld + nk * Math.log(2 * Math.PI)), Minv };
 }
 
 /* ---- conjugate contrast update (ratings/market.py::update_market) ----- */
@@ -490,6 +500,236 @@ export function updateRankingExact(m, v, order, opts = {}) {
 function orderEvidence(m, v, order, beta2) {
   const sd = m.map((_, i) => Math.sqrt(v[i] + beta2));
   return orderPass(m, sd, order)[0];
+}
+
+/* ---- the dense filter, conjugate paths (ratings/history.py, teams.py,
+ * full.py) --------------------------------------------------------------
+ * A full-covariance belief over every entity, for small closed fields where
+ * cross-covariances matter. Ported here: margins / scores and market prices,
+ * which are conjugate and exact. Orders and winners (the factor-node mixture)
+ * and predict_race (a covariance race) are not ported, and are refused. */
+
+const matMul = (A, B) => A.map(row => B[0].map((_, j) => row.reduce((s, x, t) => s + x * B[t][j], 0)));
+const transpose = A => A[0].map((_, j) => A.map(row => row[j]));
+
+// full._psd_repair: symmetrise; clip negative eigenvalues only, a PSD matrix is left alone
+export function psdRepair(S) {
+  for (const row of S) for (const x of row)
+    if (!Number.isFinite(x)) throw new Error("non-finite entries in a belief covariance; the update that produced it overflowed (typically a near-impossible observation under a very diffuse prior)");
+  const n = S.length;
+  const H = S.map((row, i) => row.map((x, j) => 0.5 * x + 0.5 * S[j][i]));
+  if (n === 0) return H;
+  const { lam, U } = symEig(H);
+  if (Math.min(...lam) >= 0) return H;
+  const l = lam.map(x => Math.max(x, 0));
+  return H.map((_, i) => H.map((__, j) => l.reduce((s, x, c) => s + U[i][c] * x * U[j][c], 0)));
+}
+
+// history.diffuse_full: OU drift toward the population prior
+const DIFFUSE_FULL_OPTS = new Set(["dt", "timescale", "priorMean", "priorVar"]);
+
+export function diffuseFull(m, S, opts = {}) {
+  checkOpts(opts, DIFFUSE_FULL_OPTS, "diffuseFull");
+  const { dt = 1, timescale = 200, priorMean = 0, priorVar = 1 } = opts;
+  const lam = Math.exp(-dt / timescale);
+  return {
+    m: m.map(x => priorMean + lam * (x - priorMean)),
+    S: S.map((row, i) => row.map((x, j) => lam * lam * x + (i === j ? (1 - lam * lam) * priorVar : 0))),
+  };
+}
+
+// teams._cardinal_observation: the centred contrast observation and the log
+// Jacobian of the scaling and of an optional sub-linear margin transform
+function cardinalObservation({ margins = null, scores = null, lengthsScale = 1, transform = null }, k) {
+  if ((margins == null) === (scores == null)) throw new Error("pass exactly one of margins= or scores=");
+  if (scores != null) scores = asObservation(scores, k, "scores");
+  else margins = asObservation(margins, k, "margins");
+  const ls = Number(lengthsScale);
+  if (!(Number.isFinite(ls) && ls > 0))
+    throw new Error(`lengths_scale must be positive and finite; got ${lengthsScale}. It converts margins into performance units, and the evidence carries (n-1) * log(lengths_scale).`);
+  let y, deriv = null;
+  if (scores != null) y = scores.map(x => x * ls);
+  else {
+    let Lm = margins;
+    if (transform != null) {
+      if (typeof transform === "function") {
+        const Lt = transform(Lm).map(Number);
+        const dL = Lm.map(x => 1e-6 * (1 + Math.abs(x)));
+        const Lp = transform(Lm.map((x, i) => x + dL[i])).map(Number);
+        deriv = Lp.map((x, i) => (x - Lt[i]) / dL[i]);
+        Lm = Lt;
+      } else {
+        const c = Number(transform);
+        deriv = Lm.map(x => 1 / Math.sqrt(1 + (x / c) ** 2));
+        Lm = Lm.map(x => c * Math.asinh(x / c));
+      }
+    }
+    y = Lm.map(x => -x * ls);
+  }
+  const n = y.length;
+  let logJac = (n - 1) * Math.log(ls);
+  if (deriv != null) {
+    let ref = 0;
+    margins.forEach((x, i) => { if (x < margins[ref]) ref = i; });   // first of the smallest, as argmin
+    deriv.forEach((d, i) => { if (i !== ref) logJac += Math.log(Math.max(d, 1e-300)); });
+  }
+  const ybar = y.reduce((a, b) => a + b, 0) / n;
+  return { y: y.map(x => x - ybar), logJac };
+}
+
+// teams._noise_cov
+function noiseCov(k, beta2, measVar = 0, V = null) {
+  const B = asNoiseVariances(beta2, k, "beta2");
+  const mv = asNoiseVariances(measVar, k, "meas_var");
+  const C = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => (i === j ? B[i] + mv[i] : 0)));
+  if (V != null) {
+    const Vm = asLoadings(V, k);
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++)
+      C[i][j] += Vm[i].reduce((s, x, c) => s + x * Vm[j][c], 0);
+  }
+  return C;
+}
+
+// teams._lift_contrast_update, for A the selection of rows idx of the full
+// belief: y = P A s + w, w ~ N(0, P Cn P); the Kalman lift S A' moves every
+// entity's mean and every cross-covariance
+function liftContrastUpdate(m, S, idx, y, Cn, logJac = 0) {
+  S = psdRepair(S);
+  const n = m.length, k = idx.length;
+  const P = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (_, j) => (i === j ? 1 : 0) - 1 / k));
+  const A = idx.map(r => Array.from({ length: n }, (_, c) => +(c === r)));
+  const PA = matMul(P, A);
+  const SPAt = matMul(S, transpose(PA));                         // n x k
+  const PCP = matMul(matMul(P, Cn), P);
+  const M = matMul(PA, SPAt).map((row, i) => row.map((x, j) => x + PCP[i][j]));
+  const PAm = PA.map(row => row.reduce((s, x, c) => s + x * m[c], 0));
+  const r = y.map((x, i) => x - PAm[i]);
+  const { logZ, Minv } = contrastGaussian(r, M, Math.hypot(...y) + Math.hypot(...PAm));
+  const K = matMul(SPAt, Minv);                                  // n x k
+  const Kr = K.map(row => row.reduce((s, x, i) => s + x * r[i], 0));
+  const mNew = m.map((x, i) => x + Kr[i]);
+  const PAS = transpose(SPAt);                                   // k x n (S symmetric)
+  const KPAS = matMul(K, PAS);
+  const SNew = psdRepair(S.map((row, i) => row.map((x, j) => x - KPAS[i][j])));
+  return { m: mNew, S: SNew, logZ: logZ + logJac };
+}
+
+function asCovariance(S, n) {
+  const a = asArray(S, "S").map(r => asArray(r, "S").map(Number));
+  if (a.length !== n || a.some(r => r.length !== n))
+    throw new Error(`S must be the (${n}, ${n}) belief covariance of the ${n} means`);
+  return a;
+}
+
+const MARGINS_FULL_OPTS = new Set(["margins", "scores", "V", "beta2", "lengthsScale", "measVar", "transform"]);
+
+// history.update_margins_full: the conjugate cardinal update, full covariance
+export function updateMarginsFull(m, S, opts = {}) {
+  checkOpts(opts, MARGINS_FULL_OPTS, "updateMarginsFull");
+  const { margins = null, scores = null, V = null, beta2 = 1, lengthsScale = 1, measVar = 0, transform = null } = opts;
+  m = asMeans(m);
+  const n = m.length;
+  S = asCovariance(S, n);
+  const { y, logJac } = cardinalObservation({ margins, scores, lengthsScale, transform }, n);
+  return liftContrastUpdate(m, S, m.map((_, i) => i), y, noiseCov(n, beta2, measVar, V), logJac);
+}
+
+// teams.update_team_market_full for the selection idx: prices inverted under
+// the race engine (min-wins, negated), conjugate through the full belief
+function marketFull(m, S, idx, pMarket, { tau2, D, base, points = 257 }) {
+  requireNormal(base, "rateHistory");
+  const k = idx.length;
+  const p = asObservation(pMarket, k, "p_market");
+  const a = abilitiesFromRace(p, { D, base, points });
+  let y = asObservation(a.map(x => -x), k, "invert(p_market)");
+  const ybar = y.reduce((s, x) => s + x, 0) / k;
+  y = y.map(x => x - ybar);
+  const tau = asNoiseVariances(tau2, k, "tau2");
+  const Cn = tau.map((t, i) => tau.map((_, j) => (i === j ? t : 0)));
+  return liftContrastUpdate(m, S, idx, y, Cn);
+}
+
+const RATE_HISTORY_OPTS = new Set(["ids", "priorMean", "priorVar", "timescale", "tau2", "beta2",
+                                   "lengthsScale", "measVar", "transform", "state", "returnState", "base"]);
+
+// history.rate_history on the conjugate kinds: each race a dict with
+// runners, t, and margins (lengths behind the winner) or scores (higher
+// better), and optionally p_market. Orders and winners are refused.
+export function rateHistory(races, opts = {}) {
+  checkOpts(opts, RATE_HISTORY_OPTS, "rateHistory");
+  let { ids = null, priorMean = null, priorVar = null, timescale = null, tau2 = 0.25, beta2 = 1,
+        lengthsScale = 0.2, measVar = 0, transform = null, state = null, returnState = false,
+        base = "normal" } = opts;
+  requireNormal(base, "rateHistory");
+  const saved = state ?? {};
+  if (priorMean == null) priorMean = saved.priorMean ?? 0;
+  if (priorVar == null) priorVar = saved.priorVar ?? 1;
+  if (timescale == null) timescale = saved.timescale ?? 200;
+  races = asArray(races, "races");
+  let index, m, S, tLast;
+  if (state != null) {
+    index = new Map(Object.entries(state.index));
+    m = state.m.slice(); S = state.S.map(r => r.slice()); tLast = state.t;
+  } else {
+    let all = ids;
+    if (all == null) {
+      all = [];
+      for (const race of races) for (const r of race.runners) if (!all.includes(r)) all.push(r);
+    } else { all = asArray(all, "ids"); requireDistinct(all, "ids"); }
+    index = new Map(all.map((r, i) => [r, i]));
+    m = all.map(() => priorMean);
+    S = all.map((_, i) => all.map((__, j) => (i === j ? priorVar : 0)));
+    tLast = null;
+  }
+  let total = 0;
+  for (const race of races) {
+    requireDistinct(race.runners);
+    const k = race.runners.length;
+    for (const name of ["margins", "scores", "p_market"]) {
+      if (race[name] == null) continue;
+      const a = asArray(race[name], name).map(Number);
+      if (a.length !== k) throw new Error(`race '${name}' must have one entry per runner; got length ${a.length} for ${k} runners`);
+      const bad = a.findIndex(x => !Number.isFinite(x));
+      if (bad >= 0) throw new Error(`race ${name}[${bad}] = ${a[bad]} is not finite. The filter folds this into state it keeps, so every entity's rating would be NaN from here on.`);
+    }
+    if ((race.order != null || race.winner != null) && race.margins == null && race.scores == null)
+      throw new Error("rateHistory: order and winner outcomes (the factor-node mixture) are not ported to the browser yet; give margins or scores");
+    if (race.V != null) throw new Error("rateHistory: race loadings V are not ported to the browser yet");
+    let t;
+    if (race.t == null) t = tLast ?? 0;
+    else {
+      t = Number(race.t);
+      if (!Number.isFinite(t)) throw new Error(`race time t = ${race.t} is not finite`);
+    }
+    if (tLast != null && t < tLast)
+      throw new Error(`race at t = ${t} is older than the filter state (t = ${tLast}). A forward filter cannot fold in an out-of-order observation; sort the races by time, or rerun from a state saved before t.`);
+    if (tLast != null && t > tLast) ({ m, S } = diffuseFull(m, S, { dt: t - tLast, timescale, priorMean, priorVar }));
+    tLast = t;
+    const fresh = race.runners.filter(r => !index.has(r));
+    if (fresh.length) {
+      const nOld = m.length;
+      for (const r of fresh) index.set(r, index.size);
+      const nAll = index.size;
+      m = m.concat(fresh.map(() => priorMean));
+      S = Array.from({ length: nAll }, (_, i) => Array.from({ length: nAll }, (_, j) =>
+        (i < nOld && j < nOld) ? S[i][j] : (i === j ? priorVar : 0)));
+    }
+    const idx = race.runners.map(r => index.get(r));
+    if (race.p_market != null) {
+      const r = marketFull(m, S, idx, race.p_market, { tau2, D: new Array(k).fill(beta2), base });
+      ({ m, S } = r); total += r.logZ;
+    }
+    if (race.margins != null || race.scores != null) {
+      const { y, logJac } = cardinalObservation({ margins: race.margins ?? null, scores: race.scores ?? null, lengthsScale, transform }, k);
+      const r = liftContrastUpdate(m, S, idx, y, noiseCov(k, beta2, measVar), logJac);
+      ({ m, S } = r); total += r.logZ;
+    }
+    S = psdRepair(S);
+  }
+  const ratings = Object.fromEntries([...index].map(([r, i]) => [r, [m[i], Math.sqrt(Math.max(S[i][i], 0))]]));
+  if (!returnState) return { ratings, logZ: total };
+  return { ratings, logZ: total,
+           state: { m, S, t: tLast, index: Object.fromEntries(index), priorMean, priorVar, timescale } };
 }
 
 /* ---- the tracker (ratings/tracker.py::AbilityTracker) ----------------- */

@@ -112,6 +112,41 @@ for (const h of V.tracker) {
   close("topK large", trk.topStability(ids, 10).stability, g.stability, 1e-8, "stability");
 }
 
+for (const [i, c] of V.update_margins_full.entries()) {
+  moved("update_margins_full", c.m, c.m_post, `case ${i}`);
+  const o = c.opts;
+  const r = R.updateMarginsFull(c.m, c.S, { margins: o.margins ?? null, scores: o.scores ?? null,
+    lengthsScale: o.lengths_scale, beta2: o.beta2 ?? 1, measVar: o.meas_var ?? 0,
+    transform: o.transform_name === "double" ? (L => L.map(x => 2 * x)) : (o.transform ?? null) });
+  close("update_margins_full", r.m, c.m_post, 1e-10, `case ${i} m`);
+  close("update_margins_full", r.S.flat(), c.S_post.flat(), 1e-10, `case ${i} S`);
+  close("update_margins_full", r.logZ, c.logZ, 1e-10, `case ${i} logZ`);
+}
+
+const denseOpts = p => ({ lengthsScale: p.lengths_scale, tau2: p.tau2, transform: p.transform ?? null,
+  measVar: p.meas_var, timescale: p.timescale, priorVar: p.prior_var });
+const defined = o => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
+for (const h of V.rate_history) {
+  // the races one at a time from a saved state, as a resumed filter
+  let state = null;
+  h.races.forEach((race, j) => {
+    const base = defined(denseOpts(h.params));
+    const opts = state == null ? base
+      : defined({ ...base, timescale: undefined, priorVar: undefined, state });
+    const r = R.rateHistory([race], { ...opts, returnState: true });
+    state = r.state;
+    const ids = Object.keys(h.steps[j].ratings);
+    close("rateHistory.step", ids.map(i => r.ratings[i]).flat(), ids.map(i => h.steps[j].ratings[i]).flat(), 1e-8, `${h.name} #${j}`);
+    close("rateHistory.step", r.logZ, h.steps[j].logZ, 1e-8, `${h.name} #${j} logZ`);
+  });
+  // and the whole history in one pass equals the split one, as python's does (#776)
+  const w = R.rateHistory(h.races, defined(denseOpts(h.params)));
+  const ids = Object.keys(h.whole);
+  close("rateHistory.whole", ids.map(i => w.ratings[i]).flat(), ids.map(i => h.whole[i]).flat(), 1e-8, h.name);
+  close("rateHistory.whole", w.logZ, h.logZ, 1e-8, `${h.name} logZ`);
+  moved("rateHistory", ids.map(() => 0), ids.map(i => h.whole[i][0]), h.name);
+}
+
 {
   const w = V.walk_forward;
   const r = R.walkForward(w.contests, { warmup: w.warmup, marketArm: false });
@@ -140,6 +175,11 @@ rejects(() => T().observe(["a", "b"], 0, { groups: [1, 1] }), "unported groups",
 rejects(() => T().observe(["a", "b"], 0, { scores: [0] }), "short scores", "one entry per entrant");
 rejects(() => R.orderFromPerformance([1, 1]), "tie in converter", "tie");
 rejects(() => T().topK(["a", "b"], 3), "k too large", "k must lie");
+rejects(() => R.rateHistory([{ runners: ["a", "b"], order: [0, 1] }]), "dense order not ported", "not ported");
+rejects(() => R.rateHistory([{ runners: ["a", "b"], t: 2, scores: [0, 1] }, { runners: ["a", "b"], t: 1, scores: [0, 1] }]), "dense time backwards", "older than");
+rejects(() => R.rateHistory([{ runners: ["a", "b"], margins: [0, NaN] }]), "dense NaN margin", "not finite");
+rejects(() => R.rateHistory([{ runners: ["a", "b"], margins: [0, 1] }], { lengthsScale: 0 }), "lengths scale 0", "lengths_scale");
+rejects(() => R.updateMarginsFull([0, 0], [[1, 0], [0, 1]], { margins: [0, 1], scores: [1, 0] }), "margins and scores", "exactly one");
 for (const bad of [0, -1, NaN, Infinity, [1, 2], true])
   rejects(() => T().observe(["a", "b"], 0, { order: [0, 1], beta2: bad }), `event beta2 ${String(bad)}`, "beta2 must be");
 rejects(() => T().topK(["a", "b"], 1, { perfomance: true }), "misspelled topK option", "unknown option");
