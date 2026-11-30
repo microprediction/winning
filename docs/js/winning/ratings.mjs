@@ -24,6 +24,7 @@
 
 import { ndtr, logndtr, checkOpts } from "./core.mjs";
 import { raceProbabilities, abilitiesFromRace } from "./races.mjs";
+import { topKProbabilities } from "./topk.mjs";
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 const ORDER_TINY = 1e-250;          // nway._ORDER_TINY (#655)
@@ -498,6 +499,8 @@ const TRACKER_OPTS = new Set(["drift", "driftExp", "initVar", "beta2", "tau2",
 const OBSERVE_OPTS = new Set(["scores", "order", "prices", "winner", "groups",
                               "prefix", "top", "memberOfTop"]);
 const PREDICT_OPTS = new Set(["points", "groups"]);
+const TOP_K_OPTS = new Set(["t", "performance", "points"]);
+const TOP_STABILITY_OPTS = new Set(["t", "points"]);
 
 export class AbilityTracker {
   constructor(opts = {}) {
@@ -602,6 +605,47 @@ export class AbilityTracker {
   rating(i) {
     const s = this.state.get(i);
     return s ? [s.mean, Math.sqrt(s.var)] : null;
+  }
+
+  _when(ids, t) {
+    if (t != null) return t;
+    const seen = ids.filter(i => this.state.has(i)).map(i => this.state.get(i).lastTime);
+    return seen.length ? Math.max(...seen) : 0;
+  }
+
+  // P(entity i is among the k best of ids) under the belief at one common
+  // time t (default: the latest time any of them was seen; an entity last
+  // seen earlier carries its drift up to t). Ability by default;
+  // performance: true adds beta2, and at k = 1 equals predict().
+  topK(ids, k, opts = {}) {
+    checkOpts(opts, TOP_K_OPTS, "topK");
+    const { t = null, performance = false, points = 513 } = opts;
+    ids = asArray(ids, "ids");
+    requireDistinct(ids, "ids");
+    if (ids.length === 0) throw new Error("top_k needs at least one entity");
+    if (!isInt(k) || k < 1 || k > ids.length)
+      throw new Error(`k must lie in 1..${ids.length}; got ${k}`);
+    const tt = this._when(ids, t);
+    this._checkTime(ids, tt, "prediction");
+    const [m, v] = this._gather(ids, tt);
+    if (ids.length === k) return new Array(k).fill(1);
+    return topKProbabilities(m.map(x => -x), k,
+      { D: v.map(x => x + (performance ? this.beta2 : 0)), points });
+  }
+
+  // How settled the top is: the k largest means are shown, and stability is
+  // the mean of their P(among the k best), the expected fraction of the
+  // shown top k that truly belongs there.
+  topStability(ids, k, opts = {}) {
+    checkOpts(opts, TOP_STABILITY_OPTS, "topStability");
+    const { t = null, points = 513 } = opts;
+    const q = this.topK(ids, k, { t, points });
+    ids = asArray(ids, "ids");
+    const [m] = this._gather(ids, this._when(ids, t));
+    const shown = argsortBy(m, x => -x).slice(0, k);
+    const pTop = shown.map(j => q[j]);
+    return { shown: shown.map(j => ids[j]), pTop,
+             stability: pTop.reduce((a, b) => a + b, 0) / k, topK: q };
   }
 
   toJSON() {

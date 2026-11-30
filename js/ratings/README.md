@@ -8,6 +8,10 @@ Ported:
 - `AbilityTracker` with `observe(ids, t, {order | scores, prices})`,
   `predict`, `rating`, `evidence`, `toJSON` / `fromJSON`. An entity first
   seen partway through joins at the prior.
+- `topK(ids, k)`: P(among the k best), from the belief at one common
+  time; with `performance: true` it is P(in the first k of a contest).
+- `topStability(ids, k)`: the mean P(top k) of the k largest means. Over
+  240 entities, `topK` takes about 200 ms in node.
 - `walkForward` (the tracker's, not the dense filter's).
 - `updateRankingExact`, `orderLoglik`, `updateMarket` (uniform tau2).
 - The `orders.py` converters.
