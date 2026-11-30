@@ -381,7 +381,7 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 
 // log P(order) and d log P / d m for independent normal performances N(m, sd^2),
 // max-wins, order best first; a partial order marginalises the omitted runners.
-function orderPass(m, sd, order, L = 2001) {
+function orderPass(m, sd, order, L = 2001, cache = null) {
   const n = order.length;
   if (n <= 1) return [0, new Array(m.length).fill(0)];
   if (n === 2) {
@@ -395,7 +395,129 @@ function orderPass(m, sd, order, L = 2001) {
   const sdmax = Math.max(...order.map(j => sd[j]));
   const lo = Math.min(...order.map(j => m[j] - pad * sdmax));
   const hi = Math.max(...order.map(j => m[j] + pad * sdmax));
-  return _orderPassOnGrid(m, sd, order, linspace(lo, hi, L));
+  const x = linspace(lo, hi, L);
+  if (!ORDER_FAST) return _orderPassOnGrid(m, sd, order, x);
+  const r = fastOrderPass(m, sd, order, x, cache?.grid(lo, hi, L, x));
+  if (r !== null) { _ORDER_STATS.fast++; return r; }
+  _ORDER_STATS.fallback++;
+  return _orderPassOnGrid(m, sd, order, x);
+}
+
+// The pass in the same arithmetic as _orderPassOnGrid, on typed arrays and
+// without the intermediate copies: the same operations in the same order, so
+// it returns the same bits (_orderUpdateCheck holds it to that). Null where
+// _orderPassOnGrid would leave the linear domain (an underflowed stage, #655,
+// or a broken shift invariance, #1079), or where a NaN appears; the caller then
+// runs that pass, which reruns in logs where it must.
+//
+// rows (optional): a Map for this grid x, from a runner's (mean, sd) to its
+// density rows and their maxima, and to its CDF row. An update's central
+// differences move one mean at a time, so most rows recur; rows are read and
+// never written once stored.
+let ORDER_FAST = true;
+// Counts of typed passes, fallbacks and row-cache hits, so the parity test can
+// see each branch taken. Not a public verb.
+export const _ORDER_STATS = { fast: 0, fallback: 0, hits: 0 };
+const SQRT_2PI = Math.sqrt(2 * Math.PI);
+const numKey = v => (Object.is(v, -0) ? "-0" : String(v));
+function rowMax(a) {                  // Math.max(...a), NaN included
+  let v = -Infinity;
+  for (let i = 0; i < a.length; i++) { const y = a[i]; if (y > v) v = y; else if (y !== y) return NaN; }
+  return v;
+}
+function densityRows(x, mj, sj) {
+  const L = x.length, gr = new Float64Array(L), dgr = new Float64Array(L);
+  const c = sj * SQRT_2PI;
+  for (let i = 0; i < L; i++) {
+    const z = (x[i] - mj) / sj;
+    const gi = Math.exp(-0.5 * z * z) / c;
+    gr[i] = gi; dgr[i] = gi * z / sj;
+  }
+  return [gr, dgr, rowMax(gr)];
+}
+function fastOrderPass(m, sd, order, xa, rows = null) {
+  const n = order.length, L = xa.length;
+  const x = rows?.xs ?? Float64Array.from(xa);
+  const dx = x[1] - x[0];
+  const g = [], dg = [], gmx = [];
+  for (const j of order) {
+    const key = `${numKey(m[j])},${numKey(sd[j])}`;
+    let r = rows?.get(key);
+    if (r === undefined) { r = densityRows(x, m[j], sd[j]); rows?.set(key, r); } else _ORDER_STATS.hits++;
+    g.push(r[0]); dg.push(r[1]); gmx.push(r[2]);
+  }
+  const jl = order[n - 1], fkey = `F${numKey(m[jl])},${numKey(sd[jl])}`;
+  let Fl = rows?.get(fkey);
+  if (Fl === undefined) {
+    Fl = new Float64Array(L);
+    for (let i = 0; i < L; i++) Fl[i] = ndtr((x[i] - m[jl]) / sd[jl]);
+    rows?.set(fkey, Fl);
+  }
+  const dot = (a, b) => { let v = 0; for (let i = 0; i < L; i++) v += a[i] * b[i]; return v; };
+  const T = new Array(n + 1), sT = new Array(n + 1).fill(0);
+  T[n] = Fl;
+  for (let t = n - 1; t > 1; t--) {
+    const gt = g[t - 1], Tn = T[t + 1], c = new Float64Array(L);
+    const y0 = gt[0] * Tn[0];
+    let s = 0, mx = -Infinity, nan = false;
+    for (let i = 0; i < L; i++) {
+      const y = gt[i] * Tn[i]; s += y;
+      const ci = s * dx - 0.5 * dx * (y + y0); c[i] = ci;
+      if (ci > mx) mx = ci; else if (ci !== ci) nan = true;
+    }
+    if (nan) return null;
+    if (!(mx > ORDER_TINY * gmx[t - 1] * dx)) return null;
+    for (let i = 0; i < L; i++) c[i] = c[i] / mx;
+    T[t] = c; sT[t] = sT[t + 1] + Math.log(mx);
+  }
+  const rawP = dot(g[0], T[2]) * dx;
+  if (!(rawP > ORDER_TINY * gmx[0] * dx)) return null;
+  const logP = Math.log(rawP) + sT[2];
+  const grad = new Array(m.length).fill(0);
+  grad[order[0]] = dot(dg[0], T[2]) * dx / rawP;
+  let u = new Float64Array(L), umx = -Infinity;
+  for (let i = 0; i < L; i++) { const y = g[0][i] * dx; u[i] = y; if (y > umx) umx = y; else if (y !== y) return null; }
+  const w = new Float64Array(L);
+  for (let t = 2; t < n; t++) {
+    const uL = u[L - 1];
+    let s = 0, wmx = -Infinity;
+    for (let i = L - 1; i >= 0; i--) {
+      s += u[i];
+      const wi = s * dx - 0.5 * dx * (u[i] + uL); w[i] = wi;
+      if (wi > wmx) wmx = wi; else if (wi !== wi) return null;
+    }
+    const denom = dot(u, T[t]);
+    if (!(denom > ORDER_TINY * umx)) return null;
+    const dgt = dg[t - 1], Tn = T[t + 1], gt = g[t - 1];
+    let num = 0;
+    for (let i = 0; i < L; i++) num += w[i] * dgt[i] * Tn[i];
+    grad[order[t - 1]] = (num / denom) * Math.exp(sT[t + 1] - sT[t]);
+    const un = new Float64Array(L);
+    let mx = -Infinity;
+    for (let i = 0; i < L; i++) { const y = w[i] * gt[i]; un[i] = y; if (y > mx) mx = y; else if (y !== y) return null; }
+    if (!(mx > ORDER_TINY * wmx * gmx[t - 1])) return null;
+    umx = -Infinity;
+    for (let i = 0; i < L; i++) { const y = un[i] / mx; un[i] = y; if (y > umx) umx = y; }
+    u = un;
+  }
+  const denom = dot(u, T[n]);
+  if (!(denom > ORDER_TINY * umx)) return null;
+  grad[order[n - 1]] = -dot(u, g[n - 1]) / denom;
+  if (shiftBroken(grad)) return null;
+  return [logP, grad];
+}
+
+// A row cache for one update: a Map per grid, keyed by the grid's ends.
+function orderRowCache() {
+  const grids = new Map();
+  return {
+    grid(lo, hi, L, x) {
+      const k = `${numKey(lo)},${numKey(hi)},${L}`;
+      let r = grids.get(k);
+      if (r === undefined) { r = new Map(); r.xs = Float64Array.from(x); grids.set(k, r); }
+      return r;
+    },
+  };
 }
 
 // The pass on a given lattice x, for three or more ranked runners: what
@@ -488,25 +610,48 @@ export function updateRankingExact(m, v, order, opts = {}) {
   v = asVariance(v, n);
   order = asOrder(order, n);
   const b2 = asNoiseVariances(beta2, n, "beta2");
+  return rankingExact(m, v, order, b2, eps, orderRowCache());
+}
+
+function rankingExact(m, v, order, b2, eps, cache) {
+  const n = m.length;
   const sd = v.map((x, i) => Math.sqrt(x + b2[i]));
-  const [, grad] = orderPass(m, sd, order);
+  const [, grad] = orderPass(m, sd, order, 2001, cache);
   const mNew = m.map((x, i) => x + v[i] * grad[i]);
   const d2 = new Array(n);
   for (let j = 0; j < n; j++) {
     const step = eps * sd[j];
     const mp = m.slice(); mp[j] += step;
     const mm = m.slice(); mm[j] -= step;
-    const [, gp] = orderPass(mp, sd, order);
-    const [, gm] = orderPass(mm, sd, order);
+    const [, gp] = orderPass(mp, sd, order, 2001, cache);
+    const [, gm] = orderPass(mm, sd, order, 2001, cache);
     d2[j] = Math.min((gp[j] - gm[j]) / (2 * step), 0);     // log-concave: clamp
   }
   const vNew = v.map((x, i) => x <= 0 ? 0 : Math.max(x + x * x * d2[i], 1e-4 * x));
   return { m: mNew, v: vNew };
 }
 
-function orderEvidence(m, v, order, beta2) {
+function orderEvidence(m, v, order, beta2, cache = null) {
   const sd = m.map((_, i) => Math.sqrt(v[i] + beta2));
-  return orderPass(m, sd, order)[0];
+  return orderPass(m, sd, order, 2001, cache)[0];
+}
+
+// The tracker's order step: the evidence, then the update, sharing one row
+// cache.
+function orderStep(m, v, order, beta2) {
+  const cache = orderRowCache();
+  const lz = orderEvidence(m, v, order, beta2, cache);
+  const vc = v.map(y => Math.max(y, 0));                  // as asVariance
+  return { ...rankingExact(m, vc, order, new Array(m.length).fill(beta2), 1e-3, cache), lz };
+}
+
+// For the parity test: the tracker's order step through the typed pass with
+// its row cache, and through _orderPassOnGrid alone. Every number must agree
+// bit for bit. Not a public verb.
+export function _orderUpdateCheck(m, v, order, beta2) {
+  const fast = orderStep(m, v, order, beta2);
+  ORDER_FAST = false;
+  try { return { fast, ref: orderStep(m, v, order, beta2) }; } finally { ORDER_FAST = true; }
 }
 
 /* ---- the dense filter, conjugate paths (ratings/history.py, teams.py,
@@ -855,9 +1000,9 @@ export class AbilityTracker {
       ({ m, v } = r); this.evidence += r.logZ;
     } else if (order != null) {
       const o = asOrder(order, n);
-      const lz = orderEvidence(m, v, o, eb2);
-      ({ m, v } = updateRankingExact(m, v, o, { beta2: eb2 }));
-      this.evidence += lz;
+      const r = orderStep(m, v, o, eb2);
+      ({ m, v } = r);
+      this.evidence += r.lz;
     }
     this._store(ids, m, v, t);
   }

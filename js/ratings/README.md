@@ -33,6 +33,36 @@ min-wins. For margins in lengths behind the winner, that is
 dead heat is a zero margin. With no magnitudes, pass `order`, which
 takes the exact ordered-statistics update.
 
+Speed of an order update. The update costs 2n + 2 lattice passes for n
+runners: the evidence, the gradient, and a central difference per runner.
+Within one update, the passes share their grid unless the moved runner sets
+an end of it, and each density row and the last finisher's CDF are computed
+once per grid, mean and sd. The pass runs on typed arrays in the same
+operations and order as the reference pass, so it returns the same bits; it
+hands an underflowing stage, a NaN, or a broken shift invariance to the
+reference pass, which reruns in logs. In node on a desktop, walking 300
+races of 8 forward over 100 entities, scoring each before observing it,
+takes 1.7 s (5.6 s before).
+
+The parity test holds the order update to the reference pass bit for bit:
+means, variances and evidence, on the Python update cases and on seeded
+cases with partial orders, shared rows, a mean shared under different sds,
+and a field far enough apart to underflow into logs. It also checks that the
+typed pass and the row cache are taken on every linear case with no fallback,
+so a wrong row that the shift test would hand back to the reference pass
+still fails, and that each far-apart case falls back.
+
+Planted faults in the order update, each caught: the row key without its sd;
+the CDF key without its mean; the grid key without either end; rows from
+another grid; the density's 1/sd; both trapezoid anchors; the middle and last
+gradients' signs; the forward message not renormalised; the shift test
+dropped; the CDF of the wrong runner; the typed pass or the cache unused; the
+evidence and the update on different noise. One is not caught: dropping the
+underflow test on a backward stage. On every far-apart field tried (96 of
+them), a later denominator test hands the pass to the reference anyway. The
+separate evidence test is the t = 2 denominator test written another way, so
+it is not counted.
+
 Refused by name rather than ignored: bases other than normal; `groups` /
 `rho`; `prefix`, `top`, `memberOfTop` and `winner`; the `moment` and
 `augmented` order methods; a non-uniform tau2.
