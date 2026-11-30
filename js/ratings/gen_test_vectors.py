@@ -4,7 +4,9 @@ Generated from the Python reference, seeded; checked by test_parity.mjs.
 Covers the races-with-margins path (issue #1098): the order converters,
 the exact ordered-statistics likelihood and update, the conjugate contrast
 update on scores and on prices, and whole tracker histories with entities
-joining partway through, zero margins (dead heats) and time gaps.
+joining partway through, zero margins (dead heats) and time gaps; and the
+batch fits of factor_ratings (factor_ratings.mjs): design and factor forms,
+partial and winner-only orders, event weights, standard errors.
 
     OMP_NUM_THREADS=2 python js/ratings/gen_test_vectors.py
 """
@@ -20,6 +22,7 @@ from winning.ratings import orders                                    # noqa: E4
 from winning.ratings.nway import order_loglik, update_ranking_exact   # noqa: E402
 from winning.ratings.market import update_market                      # noqa: E402
 from winning.ratings.tracker import AbilityTracker, walk_forward      # noqa: E402
+from winning.ratings import factor_ratings as fr                      # noqa: E402
 
 rng = np.random.default_rng(20261129)
 def floats(a):
@@ -264,6 +267,166 @@ wf = walk_forward(wf_contests, warmup=10, market_arm=False)
 out["walk_forward"] = {"contests": wf_contests, "warmup": 10,
                        "log_loss_model": float(wf["log_loss_model"]),
                        "n_scored": int(wf["n_scored"]), "evidence": float(wf["evidence"])}
+
+
+# -- batch fits: factor_ratings (slice C) ----------------------------------
+# The optimum is held to Python's own fit polished by Newton steps on its
+# penalised Hessian, far below L-BFGS-B's stopping rule, so the reference is
+# the unique MAP and not where one optimiser happened to stop.
+def _nlp(st, theta, lam, w):
+    lp, dmu = fr._loglik_terms(theta, st)
+    total = 0.5 * float(theta @ (lam * theta)) - float(w @ lp)
+    grad = lam * theta - np.asarray(st.ZT @ (dmu * w[st.row_event])).ravel()
+    return total, grad
+
+
+def _polish(st, theta, lam, w, steps=8):
+    for _ in range(steps):
+        _, g = _nlp(st, theta, lam, w)
+        H = fr._penalised_hessian(theta, st, lam, w).toarray()
+        theta = theta - np.linalg.solve(H, g)
+    return theta, float(np.max(np.abs(_nlp(st, theta, lam, w)[1])))
+
+
+def _dense(Z):
+    return [floats(r) for r in np.asarray(Z, dtype=float)]
+
+
+def _sparse(Z):
+    """The sparse form, with the first stored entry split in two: a CSR sums
+    duplicates, and so must the port."""
+    Z = np.asarray(Z, dtype=float)
+    r, c = np.nonzero(Z)
+    ents = [[int(a), int(b), float(Z[a, b])] for a, b in zip(r, c)]
+    a, b, v = ents[0]
+    ents[0:1] = [[a, b, 0.25 * v], [a, b, v - 0.25 * v]]
+    return {"shape": [int(Z.shape[0]), int(Z.shape[1])], "entries": ents}
+
+
+def design_case(name, n, shapes, ridge, weights=None, sparse_every=0, pos=0.4):
+    """Entities n, one-hot columns plus a presentation-position column; each
+    shape (K, ranked) is one event. Performances from a hidden truth."""
+    truth = rng.normal(size=n)
+    nf = n + 1
+    ev_py, ev_js = [], []
+    for e, (K, ranked) in enumerate(shapes):
+        s = rng.choice(n, K, replace=False)
+        Z = np.zeros((K, nf))
+        Z[np.arange(K), s] = 1.0
+        Z[:, n] = rng.permutation(K) / max(K - 1, 1) - 0.5
+        perf = truth[s] + pos * Z[:, n] + rng.normal(size=K)
+        order = np.argsort(-perf)[:ranked]
+        ev_py.append((Z, order))
+        ev_js.append([_sparse(Z) if sparse_every and e % sparse_every == 0 else _dense(Z), ints(order)])
+    lam = fr._as_ridge(ridge, nf)
+    w = fr._as_event_weights(weights, len(shapes))
+    st = fr._Stacked(fr._design_triplets(ev_py, nf), nf)
+    fitted = fr.fit_design_ratings(ev_py, nf, ridge=ridge, weights=weights)
+    theta, gmax = _polish(st, fitted, lam, w)
+    probe = theta + 0.5 * rng.normal(size=nf)
+    val, grad = _nlp(st, probe, lam, w)
+    far = 30.0 * probe                                  # deep tails: floors, log-domain passes
+    return {"name": name, "n_feat": nf, "events": ev_js,
+            "ridge": ridge if np.isscalar(ridge) else floats(ridge),
+            "weights": None if weights is None else floats(weights),
+            "theta": floats(theta), "polished_max_grad": gmax,
+            "fit_lbfgs": floats(fitted),
+            "se": floats(fr.design_se(theta, ev_py, nf, ridge=ridge, weights=weights)),
+            "se_for": [0, nf - 1],
+            "se_some": floats(fr.design_se(theta, ev_py, nf, ridge=ridge, weights=weights, se_for=[0, nf - 1])),
+            "probe": floats(probe), "objective": val, "grad": floats(grad),
+            "loglik_probe": floats(fr.design_loglik(probe, ev_py)),
+            "far": floats(far), "loglik_far": floats(fr.design_loglik(far, ev_py))}
+
+
+batch = [
+    design_case("position, full orders, class weights", 6, [(4, 4)] * 10,
+                ridge=[1.0] * 6 + [0.1], weights=[1.0, 0.5] * 5),
+    design_case("mixed shapes: pairs, top-2, winner-only, sparse", 7,
+                [(2, 2), (2, 1), (4, 2), (4, 1), (5, 5), (4, 2), (5, 5), (2, 2), (4, 1), (3, 3),
+                 (6, 3), (6, 3)],
+                ridge=1.0, sparse_every=3),
+    design_case("k 8 races, one shared ridge", 10, [(8, 8)] * 6, ridge=0.5),
+]
+
+
+def _nan_null(a):                    # JSON has no NaN: an undefined share or ratio is null
+    return [None if np.isnan(x) else float(x) for x in np.asarray(a, dtype=float)]
+
+
+def factor_case(name, n_ent, n_cov, E, K, ridge, per_entrant=False):
+    B = rng.normal(size=(n_ent, n_cov))
+    ev_py, ev_js = [], []
+    for _ in range(E):
+        s = rng.choice(n_ent, K, replace=False)
+        if per_entrant:
+            x = np.column_stack([np.ones(K), rng.integers(0, 2, size=(K, n_cov - 1))]).astype(float)
+            mu = np.einsum("kc,kc->k", B[s], x)
+            xj = [floats(r) for r in x]
+        else:
+            x = np.concatenate([[1.0], rng.integers(0, 2, size=n_cov - 1)]).astype(float)
+            mu = B[s] @ x
+            xj = floats(x)
+        order = np.argsort(-(mu + rng.normal(size=K)))
+        ev_py.append((s, order, x))
+        ev_js.append([ints(s), ints(order), xj])
+    p = n_ent * n_cov
+    lam = fr._as_ridge(fr._factor_ridge(ridge, n_ent, n_cov), p)
+    w = np.ones(E)
+    st = fr._Stacked(fr._factor_triplets(ev_py, n_ent, n_cov), p)
+    fitted = fr.fit_factor_ratings(ev_py, n_ent, n_cov, ridge=ridge)
+    theta, gmax = _polish(st, fitted.reshape(-1), lam, w)
+    Bh = theta.reshape(n_ent, n_cov)
+    s0, _, x0 = ev_py[0]
+    return {"name": name, "n_entities": n_ent, "n_cov": n_cov, "events": ev_js,
+            "ridge": ridge if np.isscalar(ridge) else floats(ridge),
+            "B": [floats(r) for r in Bh], "polished_max_grad": gmax,
+            "se": [floats(r) for r in fr.factor_se(Bh, ev_py, ridge=ridge)],
+            "loglik": floats(fr.factor_loglik(Bh, ev_py)),
+            "abilities": floats(fr.factor_abilities(Bh, s0, x0)),
+            "predict": floats(fr.predict_factor(Bh, s0, x0)),
+            "contrast": {k: (_nan_null(np.ravel(v)) if k != "n_entities_seen" else int(v))
+                         for k, v in fr.covariate_contrast_report(ev_py, n_ent, n_cov).items()}}
+
+
+factor = [
+    factor_case("level plus a flag, shared x", 5, 2, 12, 3, ridge=[1.0, 10.0]),
+    factor_case("per-entrant x", 6, 3, 10, 4, ridge=2.0, per_entrant=True),
+]
+out["batch_design"] = batch
+
+
+def near_certain():
+    """Fields spread far apart in their finishing order, where the lattice
+    sum of a near-certain order can exceed one by rounding and is clamped to
+    log p = 0 (#267). Kept only if at least one event really is clamped, so
+    the family always exercises the clamp."""
+    blocks, orders_ = [], []
+    for K in (3, 4, 5):
+        for spread in (4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0):
+            for shift in (0.0, 0.37):
+                blocks.append(np.linspace(spread * (K - 1), 0.0, K) + shift)
+                orders_.append(np.arange(K))
+    nf = sum(len(b) for b in blocks)
+    theta = np.concatenate(blocks)
+    events, ev_js, c0 = [], [], 0
+    raw = []
+    for b, o in zip(blocks, orders_):
+        K = len(b)
+        Z = np.zeros((K, nf))
+        Z[np.arange(K), c0 + np.arange(K)] = 1.0
+        c0 += K
+        events.append((Z, o))
+        ev_js.append([_sparse(Z), ints(o)])
+        raw.append(float(fr._lattice_terms(b[None, :], np.arange(K), "normal")[0][0]))
+    clamped = int(sum(r > 0 for r in raw))
+    assert clamped >= 1, "no near-certain event exceeds one on the lattice; widen the spreads"
+    return {"n_feat": nf, "events": ev_js, "theta": floats(theta), "clamped": clamped,
+            "loglik": floats(fr.design_loglik(theta, events))}
+
+
+out["batch_near_certain"] = near_certain()
+out["batch_factor"] = factor
 
 
 def build():

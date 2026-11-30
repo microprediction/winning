@@ -67,5 +67,58 @@ Planted faults, each caught by the check:
 - the rank-one downdate;
 - the log-domain CDF.
 
+## Batch fits: factor_ratings.mjs
+
+`docs/js/winning/factor_ratings.mjs` ports `winning.ratings.factor_ratings`:
+MAP abilities `mu = Z theta` from ranked contests, on the same ordered-statistics
+likelihood (slice C).
+
+- `fitDesignRatings(events, nFeat, {ridge, weights, theta0, se})`: events are
+  `[Z, order]`, with `Z` as K dense rows or `{shape, entries}`. A per-feature
+  ridge and per-event weights are supported. Use this for a presentation-position
+  column beside entity columns, or for a weight per judge class.
+- `designSe`, `designLoglik`, and `designObjective` (the objective and gradient
+  the fit minimises).
+- `fitFactorRatings(events, nEntities, nCov, {ridge, weights, B0, se})`: events
+  are `[subset, order, x]`. Also `factorSe`, `factorLoglik`, `factorAbilities`,
+  `predictFactor` and `covariateContrastReport`.
+- Orders can be full, partial (the unlisted rows are integrated out) or
+  winner-only.
+
+The likelihood follows Python step for step: the fixed 4001-point lattice,
+events batched by (field size, ranked rows) and chunked identically, and
+finite-difference Hessians from one shared pass. Each event therefore sees the
+grid Python gives it.
+
+The optimiser differs. Python uses L-BFGS-B; this port takes Newton steps on the
+penalised Hessian. The optimum is unique, so it is checked against Python's fit
+polished by Newton steps to a gradient of about 1e-15. The objective is smooth
+only to about 1e-11 relative, because the lattice ends follow the extreme means,
+so the line search accepts steps within that floor and the fit ends at the
+gradient's root.
+
+Refused by name: other bases, `sweepOffsetRidge` (it needs `tuning.select`),
+and standard errors above 2000 coefficients.
+
+| family | worst |
+|---|---|
+| objective, gradient, log-likelihood at a given theta | 5e-11 |
+| standard errors at a given theta | 1e-11 |
+| optimum vs Python's polished optimum | 1e-12 |
+| factor form, prediction, contrast report | 1e-12 |
+
+Planted faults, each caught: winner-pass padding; grid sized over unranked rows; no origin removal;
+no clamp of a lattice sum above one; finite-difference step; Hessian not
+symmetrised; event weights dropped from the gradient; pair score scale; factor
+ridge tiling; chunk size (it changes the shared grid); duplicate sparse entries
+not summed; the contrast report's ddof; prediction not negated; the Hessian's
+penalty.
+
+Two changes are not caught, because they cannot change an answer. The order of
+the unranked rows is invisible to the likelihood. The -700 floor for an
+impossible order is never reached under the normal base, because an underflow
+reruns in logs. The clamp is exercised on purpose: a family of near-certain
+orders is kept only if at least one of its lattice sums exceeds one.
+
 `tests/test_js_ratings_vectors.py` regenerates the vectors and fails if
 the committed file no longer describes the reference.
