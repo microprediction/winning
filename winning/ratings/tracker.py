@@ -351,26 +351,44 @@ class AbilityTracker:
             # update paths already floor relative to the prior (#660).
             self.state[i] = AbilityState(float(m[k]), float(max(v[k], 0.0)), float(t))
 
-    def _blocks(self, groups, n):
+    def _blocks(self, groups, n, beta2=None):
+        beta2 = self.beta2 if beta2 is None else beta2
         if groups is None:
-            return None, self.beta2
+            return None, beta2
         groups = list(groups)
         if len(groups) != n:
             raise ValueError("groups must have one label per entrant")
-        V, b2 = block_loadings(groups, self.rho, self.beta2)
-        return V, (self.beta2 if V is None else b2)
+        V, b2 = block_loadings(groups, self.rho, beta2)
+        return V, (beta2 if V is None else b2)
+
+    def _event_beta2(self, beta2):
+        """One observation's performance noise: the tracker's beta2, or the
+        event's own. A scalar, finite and positive; a judge class is a
+        property of the event, not of an entrant."""
+        if beta2 is None:
+            return self.beta2
+        if isinstance(beta2, (bool, np.bool_)) or np.ndim(beta2) != 0:
+            raise ValueError(f"beta2 must be one number for the event; got {beta2!r}")
+        b = float(beta2)
+        if not np.isfinite(b) or b <= 0.0:
+            raise ValueError(f"beta2 must be a finite number > 0; got {beta2!r}")
+        return b
 
     # -- prediction ----------------------------------------------------------
     def predict(self, ids: Sequence[str], t: float, points: int = 257,
-                groups: Optional[Sequence] = None) -> np.ndarray:
+                groups: Optional[Sequence] = None,
+                beta2: Optional[float] = None) -> np.ndarray:
         """Predictive win probabilities among `ids` at t, belief uncertainty
         marginalised into the performance variance (same factor forward map).
         With ``groups`` and rho > 0 the field is priced under the blocked
-        model that observe() fits -- the same V, never a different one."""
+        model that observe() fits -- the same V, never a different one.
+        ``beta2`` prices a contest observed with that noise (observe's
+        per-event beta2); default the tracker's."""
         require_distinct(ids, "ids")                                # #811
         self._check_time(ids, t, "prediction")                      # #654
+        eb2 = self._event_beta2(beta2)
         m, v = self._gather(ids, t)
-        V, b2 = self._blocks(groups, len(m))
+        V, b2 = self._blocks(groups, len(m), eb2)
         if self.base != "normal":
             # the belief convolved with the base noise, on the updates'
             # own node rule: predict and evidence agree on every base
@@ -385,7 +403,8 @@ class AbilityTracker:
                 prices: Optional[Sequence[float]] = None,
                 groups: Optional[Sequence] = None,
                 prefix: Optional[Sequence[int]] = None, top: Optional[Sequence[int]] = None,
-                member_of_top: Optional[Tuple[int, int]] = None) -> None:
+                member_of_top: Optional[Tuple[int, int]] = None,
+                beta2: Optional[float] = None) -> None:
         """Fold one contest's evidence. Both observers (market prices, results)
         are contrast evidence through the same conjugate update. ``groups``
         (one label per entrant, None for ungrouped) switches every observer to
@@ -399,7 +418,15 @@ class AbilityTracker:
         everyone else behind them; ``top`` the first k as a set, order
         unknown; ``member_of_top=(i, k)`` that entrant i finished among
         the first k. Give at most one of order / prefix / top /
-        member_of_top / winner."""
+        member_of_top / winner.
+
+        ``beta2`` is this observation's performance noise, in place of the
+        tracker's for this event only: the results observer's noise on
+        scores, and the Thurstone noise of the order, prefix, top and winner
+        updates. It is how observations of different reliability (judges of
+        different classes) are weighed in one filter, a larger noise being a
+        smaller weight. Market prices keep ``tau2``, and are inverted under
+        the event's performance model as before."""
         given = [k for k, x in (("order", order), ("prefix", prefix), ("top", top),
                                 ("member_of_top", member_of_top), ("winner", winner)) if x is not None]
         if len(given) > 1:
@@ -435,8 +462,9 @@ class AbilityTracker:
                     "evidence into state it keeps, so this would leave "
                     "every entity's rating NaN and no later contest would "
                     "recover it.")
+        eb2 = self._event_beta2(beta2)
         m, v = self._gather(ids, t)
-        V, b2 = self._blocks(groups, len(m))
+        V, b2 = self._blocks(groups, len(m), eb2)
         if prices is not None:                                     # market observer
             # prices are inverted under the same (blocked or independent)
             # performance model the outcome is priced with
@@ -454,7 +482,7 @@ class AbilityTracker:
             # verified unbiased (single race, performance-noise-only) and calibrated
             # under drift on synthetic data.
             if V is None:
-                m, v, lz = update_market(m, v, np.asarray(scores, float), tau2=self.beta2, invert=_neg)
+                m, v, lz = update_market(m, v, np.asarray(scores, float), tau2=eb2, invert=_neg)
             else:
                 # correlated contrast noise P (V V' + diag b2) P: the full-covariance
                 # conjugate node on a diagonal prior, marginals kept (same ADF
@@ -475,14 +503,14 @@ class AbilityTracker:
                 m, v, lz = update_order_correlated(m, v, order, V, beta2=b2, Qf=self.Qf,
                                                    base=self.base, nodes_log2=self.nodes_log2)
             else:
-                lz = _order_evidence(m, v, order, self.beta2, self.base)
+                lz = _order_evidence(m, v, order, eb2, self.base)
                 if self.order_method == "exact":
-                    m, v = update_ranking_exact(m, v, order, beta2=self.beta2, base=self.base)
+                    m, v = update_ranking_exact(m, v, order, beta2=eb2, base=self.base)
                 elif self.order_method == "augmented":
-                    m, v = order_augmented(m, v, order, self.beta2, self.rng,
+                    m, v = order_augmented(m, v, order, eb2, self.rng,
                                            n_aug=self.n_aug, burn=self.burn)
                 else:
-                    m, v = update_ranking(m, v, order, beta2=self.beta2, base=self.base)
+                    m, v = update_ranking(m, v, order, beta2=eb2, base=self.base)
             self.evidence += lz
         elif prefix is not None:                                   # first k in order, rest behind
             m, v, lz = update_prefix_correlated(m, v, prefix, V=V, beta2=b2, Qf=self.Qf,
@@ -502,7 +530,7 @@ class AbilityTracker:
                 m, v, lz = update_winner_correlated(m, v, int(winner), V, beta2=b2, Qf=self.Qf,
                                                     base=self.base, nodes_log2=self.nodes_log2)
             else:
-                m, v, p = update_winner(m, v, int(winner), beta2=self.beta2, base=self.base)
+                m, v, p = update_winner(m, v, int(winner), beta2=eb2, base=self.base)
                 lz = float(np.log(max(float(p), 1e-300)))
             self.evidence += lz
         self._store(ids, m, v, t)
@@ -584,7 +612,8 @@ def walk_forward(contests: Sequence[dict], warmup: int = 20, market_arm: bool = 
     (log-loss), then fold it in. Same return shape as ``history.walk_forward``,
     O(entrants) per contest. Each contest: 'runners', optional 't', a result as
     'scores'(transformed performances)/'order'/'winner', optional 'p_market',
-    optional 'groups' (block correlation, see AbilityTracker). The tracker's
+    optional 'groups' (block correlation, see AbilityTracker), optional
+    'beta2' (that contest's performance noise, observe's per-event beta2). The tracker's
     accumulated ``evidence`` is returned alongside.
     """
     trk = AbilityTracker(**params)
@@ -594,7 +623,7 @@ def walk_forward(contests: Sequence[dict], warmup: int = 20, market_arm: bool = 
         ids = c["runners"]; t = float(c.get("t", 0.0)); w = _winner_of(c)
         groups = c.get("groups")
         if i >= warmup and w is not None:
-            p = trk.predict(ids, t, groups=groups)
+            p = trk.predict(ids, t, groups=groups, beta2=c.get("beta2"))
             ll_model += float(np.log(max(p[w], 1e-12)))
             rec = {"i": i, "p_model": p, "winner": w}
             if c.get("p_market") is not None:
@@ -604,7 +633,7 @@ def walk_forward(contests: Sequence[dict], warmup: int = 20, market_arm: bool = 
         trk.observe(ids, t, scores=c.get("scores"), order=c.get("order"),
                     winner=c.get("winner"),
                     prices=(c.get("p_market") if market_arm else None),
-                    groups=groups)
+                    groups=groups, beta2=c.get("beta2"))
     return {"log_loss_model": ll_model, "log_loss_market": ll_market,
             "n_scored": n_scored, "records": recs, "tracker": trk,
             "evidence": trk.evidence}
@@ -638,7 +667,7 @@ def tune_block_rho(contests: Sequence[dict], rho_grid=(0.0, 0.1, 0.25, 0.4, 0.6)
                         scores=c.get("scores"), order=c.get("order"),
                         winner=c.get("winner"),
                         prices=(c.get("p_market") if market_arm else None),
-                        groups=c.get("groups"))
+                        groups=c.get("groups"), beta2=c.get("beta2"))
         return trk.evidence
 
     rho_grid = tuple(float(r) for r in rho_grid)

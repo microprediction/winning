@@ -13,6 +13,9 @@ Ported:
 - `topStability(ids, k)`: the mean P(top k) of the k largest means. Over
   240 entities, `topK` takes about 200 ms in node.
 - `walkForward` (the tracker's, not the dense filter's).
+- Per-event performance noise: `observe(..., {beta2})` and
+  `predict(..., {beta2})`, and a contest's `beta2` in `walkForward`. This
+  weighs observations of different reliability in one filter.
 - `updateRankingExact`, `orderLoglik`, `updateMarket` (uniform tau2).
 - The `orders.py` converters.
 
