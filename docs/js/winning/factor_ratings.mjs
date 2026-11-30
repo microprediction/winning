@@ -411,7 +411,7 @@ function loglikTerms(theta, st) {
 
 // Per-event (K, K) Hessians in mu-space: analytic for K = 2, else central
 // differences of the lattice gradient, both copies of a chunk in ONE pass.
-function hessianBlocks(theta, st) {
+function hessianBlocks(theta, st, cached = true) {
   const mu = matvec(st, theta);
   const blocks = new Array(st.nEvents);
   for (const { K, n, idx } of st.groups) {
@@ -431,7 +431,7 @@ function hessianBlocks(theta, st) {
       const es = idx.slice(c0, c0 + chunk);
       const Mc = es.map(e => { const M = eventMeans(st, mu, e); return M.map(v => v - M[0]); });
       const Ec = es.length;
-      if (n >= 3) {
+      if (n >= 3 && cached) {
         const H = hessianChunkCached(Mc, n, K);
         es.forEach((e, i) => { blocks[e] = H[i].map((row, r) => row.map((v, q) => 0.5 * (v + H[i][q][r]))); });
         continue;
@@ -682,6 +682,15 @@ export function designLoglik(theta, events, opts = {}) {
   const th = asFinite(theta, "theta");
   const st = stack(designTriplets(events, th.length), th.length);
   return loglikTerms(th, st)[0];
+}
+
+// The per-event Hessian blocks at theta, with the row cache and without it.
+// Not a public verb: the parity check holds the two equal bit for bit, which
+// catches a wrong cache key whatever its effect on a standard error.
+export function _hessianCacheCheck(theta, events, nFeat) {
+  const th = asFinite(theta, "theta");
+  const st = stack(designTriplets(events, nFeat), nFeat);
+  return { cached: hessianBlocks(th, st, true), uncached: hessianBlocks(th, st, false) };
 }
 
 const OBJECTIVE_OPTS = new Set(["ridge", "weights", "base"]);

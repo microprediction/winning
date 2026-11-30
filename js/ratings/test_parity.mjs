@@ -231,6 +231,17 @@ for (const c of V.batch_factor) {
   same("batch factor", nn(r.ratio).map(v => v === null), ref.ratio.map(v => v === null), `${c.name}: ratio undefined`);
   close("batch factor", r.ratio.filter(v => !Number.isNaN(v)), ref.ratio.filter(v => v !== null), 1e-12, `${c.name}: ratio`);
 }
+// the Hessian's row cache gives the same blocks bit for bit as no cache, on
+// every design case and at each theta: a wrong cache key fails here whatever
+// its size, including keys whose effect on a standard error is below tolerance
+for (const c of V.batch_design) {
+  for (const [tag, th] of [["theta", c.theta], ["probe", c.probe], ["far", c.far]]) {
+    const { cached, uncached } = FR._hessianCacheCheck(th, c.events, c.n_feat);
+    const flat = b => b.flatMap(H => H.flat());
+    const a = flat(cached), u = flat(uncached);
+    same("batch hessian cache", a.length === u.length && a.every((v, i) => Object.is(v, u[i])), true, `${c.name} at ${tag}: cached == uncached, bit for bit`);
+  }
+}
 {
   const c = V.batch_near_certain;
   const lp = FR.designLoglik(c.theta, c.events);

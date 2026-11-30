@@ -128,13 +128,18 @@ symmetrised; event weights dropped from the gradient; pair score scale; factor
 ridge tiling; chunk size (it changes the shared grid); duplicate sparse entries
 not summed; the contrast report's ddof; prediction not negated; the Hessian's
 penalty; the density recurrence's ratio and its restart block; a density cache
-keyed by column instead of by mean; a stale Hessian reused for the standard
+keyed by column instead of by mean; a CDF cache keyed without its mean; a stale Hessian reused for the standard
 errors; the cached path's symmetrisation.
 
-Two more are not caught, though they could matter. The underflow floor below
-which densities are computed point by point is protective: no vector reaches a
-case where it changes an answer. A CDF cache keyed without its mean moves the
-standard errors by about 1e-12, below the tolerance.
+The cache is held to a direct oracle, not to the standard errors alone. On
+every design case and at three thetas, its Hessian blocks must equal those
+computed without it, bit for bit. A wrong key fails there whatever its size.
+That matters because a CDF cache keyed without its mean moved the standard
+errors by only about 1e-12 on every design tried, below any parity tolerance.
+
+One more fault is not caught, though it could matter: the underflow floor below
+which densities are computed point by point. It is protective, and no vector
+reaches a case where it changes an answer.
 
 Two changes are not caught, because they cannot change an answer. The order of
 the unranked rows is invisible to the likelihood. The -700 floor for an
