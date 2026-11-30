@@ -97,6 +97,21 @@ only to about 1e-11 relative, because the lattice ends follow the extreme means,
 so the line search accepts steps within that floor and the fit ends at the
 gradient's root.
 
+Speed. A Hessian costs 2K lattice passes per event, against one for a
+gradient. Three things keep it affordable:
+- The fit reuses its Hessian across Newton steps (the chord method) while the
+  gradient falls tenfold a step, and recomputes it when it does not.
+- The standard errors reuse the last Hessian when it was formed within 1e-9 of
+  the optimum.
+- Within an event's 2K finite-difference copies, each density row and the last
+  finisher's CDF is computed once per grid and mean, and shared. This gives the
+  same Hessian bit for bit.
+
+The densities on the grid come from a two-multiply recurrence, restarted exactly
+every 32 points and computed point by point where they approach underflow. In
+node on a desktop, 100 entities in 300 races of 8 with a position column fit in
+8 s (3 Hessians; 28 s before), and 200 entities in 600 races in 18 s.
+
 Refused by name: other bases, `sweepOffsetRidge` (it needs `tuning.select`),
 and standard errors above 2000 coefficients.
 
@@ -112,7 +127,14 @@ no clamp of a lattice sum above one; finite-difference step; Hessian not
 symmetrised; event weights dropped from the gradient; pair score scale; factor
 ridge tiling; chunk size (it changes the shared grid); duplicate sparse entries
 not summed; the contrast report's ddof; prediction not negated; the Hessian's
-penalty.
+penalty; the density recurrence's ratio and its restart block; a density cache
+keyed by column instead of by mean; a stale Hessian reused for the standard
+errors; the cached path's symmetrisation.
+
+Two more are not caught, though they could matter. The underflow floor below
+which densities are computed point by point is protective: no vector reaches a
+case where it changes an answer. A CDF cache keyed without its mean moves the
+standard errors by about 1e-12, below the tolerance.
 
 Two changes are not caught, because they cannot change an answer. The order of
 the unranked rows is invisible to the likelihood. The -700 floor for an
