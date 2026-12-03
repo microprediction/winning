@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.7.0 (2026-12-03)
+
+Everything since 1.2.0: the v1.3.0 to v1.6.0 tags were cut without a
+changelog heading, so their entries are listed here. A 1.7.0 was prepared
+on 2026-10-31 and never published; this is the first 1.7.0.
+
 - `factor_model_projected` and `probit.fit_factor_model` (python and R)
   fit a scaled covariance as well as an unscaled one. The alternation
   stopped when D moved by an absolute 1e-12, so a Sigma scaled by 1e-12
@@ -164,12 +170,6 @@
   (worst call 0.015 s -> 0.05 s) and 1.2x in R; the inverse 1.1x in
   python (worst call 0.36 s -> 1.5 s) and up to 2.6x per call in R
   (#1051).
-
-## 1.7.0 (2026-10-31)
-
-Everything since 1.2.0: the v1.3.0 to v1.6.0 tags were cut without a
-changelog heading, so their entries are listed here.
-
 - `winning.classic`: the longshot adjustment acts on normalized
   probabilities; it was treating them as decimal odds and adding one,
   so two price lists for the same book priced differently (#918).
