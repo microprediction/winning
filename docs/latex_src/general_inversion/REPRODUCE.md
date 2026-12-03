@@ -54,6 +54,11 @@ Logs land in `out/<target>.log`; each target also prints its last lines.
   the M3 Ultra under macOS 26.2. On the M1 Ultra the runs repeat exactly.
   `research/general_sigma/probe_machine.py` prints a hash of each stage
   for comparing two machines.
+  Two more runs vary across platforms in the same way (found by the
+  journal's reproduction on macOS arm64, Linux arm64 and Linux x86_64):
+  `equal_groups.py` (four-group row 1.8e-4 to 3.7e-4, six-group row
+  1.1e-2 to 2.6e-2) and `make multistart` (the 8e-4 at the tie's rank,
+  8.3e-4 to 1.2e-3). The order of magnitude holds on every platform.
 - **Genz in SciPy** (`bench.py alt`) is randomized internally and unseeded
   by its API; its TV agrees with the lattice at the reference's noise in
   every run, but the last digit moves. (`genz200` calls R's `mvtnorm`, which

@@ -1696,9 +1696,10 @@ value reached.
 Multistart dispersion is the natural diagnostic, but it
 has to be measured in the right coordinates, and the obvious choice is
 the wrong one. Across four ensembles at $n=300$, with eight random diagonal starts
-spanning two decades of assumed idiosyncratic share, every start reaches
-the same objective to $4\times10^{-16}$ relative, and no random start
-ever beats the shipped one. On three of the four the fits agree in
+spanning two decades of assumed idiosyncratic share, the rank-three
+factor ensemble is fitted exactly, every start reaching zero to rounding.
+On the other three every start reaches the same objective to
+$4\times10^{-16}$ relative, and no random start beats the shipped one. On three of the four the fits agree in
 choices as well, to a total variation of $10^{-14}$.
 
 \subsection{Symmetry, and its challenges}
@@ -2004,7 +2005,12 @@ regenerated on a second machine, an Apple M1 Ultra under macOS~27.2 in
 the same pinned environment: Table~\ref{tab:paired} and the ensemble
 table, the kernel table, the split referee, and the dense $n=2000$
 check. On the first machine some of their values differ in the second
-significant digit. The manifest names the logs of both.
+significant digit. The manifest names the logs of both. Two more vary
+across platforms in the same way: the four- and six-group rows of the
+equal-groups table of \S\ref{sec:general} ($1.8$ to $3.7\times10^{-4}$,
+and $1.1$ to $2.6\times10^{-2}$) and the $8\times10^{-4}$ at the tie's
+rank ($8.3\times10^{-4}$ to $1.2\times10^{-3}$). The order of magnitude
+holds on every platform.
 
 \paragraph{The structure-aware per-alternative comparator.} The fairest
 rival is not GHK but this paper's own conditioning run the literature's
