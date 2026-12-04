@@ -81,9 +81,12 @@ def test_no_port_tabulates_its_halton_primes():
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        for num, line in enumerate(text.splitlines(), 1):
-            if TABLE.search(line):
-                offenders.append(f"{rel}:{num}: {line.strip()[:64]}")
+        # over the whole text, not line by line: \s spans newlines, so a
+        # table written one prime per line is found too
+        for m in TABLE.finditer(text):
+            num = text.count("\n", 0, m.start()) + 1
+            line = text.splitlines()[num - 1]
+            offenders.append(f"{rel}:{num}: {line.strip()[:64]}")
     assert not offenders, (
         "a tabulated prime list puts a silent cliff in a public rank "
         "argument; generate them instead (see .first_primes / "
