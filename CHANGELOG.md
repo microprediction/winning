@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.7.1 (2026-12-04)
+
+- The `fast` extra requires `fastrace>=0.3.0`. winning 1.7.0 accepted the
+  published fastrace 0.2.0, whose kernels predate three months of fixes:
+  with it 87 of 1,435 compiled-path tests fail (boundary validation that
+  panics where a ValueError is expected, missing mass-defect refusals for
+  block and tree races, and Student-t and exponential-power bases that
+  disagree with numpy). The Gaussian parity scenarios agree under both.
+  Kernels are detected by name, so the package cannot tell the two apart.
+
 ## 1.7.0 (2026-12-03)
 
 Everything since 1.2.0: the v1.3.0 to v1.6.0 tags were cut without a

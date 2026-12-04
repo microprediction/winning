@@ -7,7 +7,7 @@ README = (HERE / "README.md").read_text()
 
 setup(
     name="winning",
-    version="1.7.0",
+    version="1.7.1",
     description="Dealing with races, correlated or not",
     long_description=README,
     long_description_content_type="text/markdown",
@@ -32,7 +32,7 @@ setup(
     extras_require={"test": ["pytest", "pandas", "matplotlib", "python-flint>=0.6"],
                     "benchmarks": ["pandas", "trueskill"],
                     # compiled kernels (rust/fastrace); pure python without
-                    "fast": ["fastrace>=0.2.0"],
+                    "fast": ["fastrace>=0.3.0"],
                     # winning.certified: Arb ball arithmetic
                     "certified": ["python-flint>=0.6"],
                     # winning.torch: Thurstone heads for PyTorch
