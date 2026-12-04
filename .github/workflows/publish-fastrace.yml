@@ -114,8 +114,13 @@ jobs:
           assert not off, off
           PY
       - name: Parity against the numpy reference, no skips allowed
+        # The fork test is POSIX-only and skips itself on Windows, which
+        # the no-skips rule below would count as a failure: deselect it
+        # there, so a skip still means a kernel that did not load.
+        env:
+          DESELECT: ${{ runner.os == 'Windows' && '--deselect tests/test_rust_parity.py::test_forked_child_does_not_deadlock' || '' }}
         run: |
-          python -m pytest -q -rs tests/test_rust_parity.py \
+          python -m pytest -q -rs $DESELECT tests/test_rust_parity.py \
             tests/test_rust_dispatch_core.py \
             tests/test_rust_gauge_and_normalized_jvp.py \
             tests/test_loading_shapes.py | tee native.txt
