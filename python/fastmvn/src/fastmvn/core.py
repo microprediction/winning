@@ -33,22 +33,6 @@ from numpy.polynomial.hermite_e import hermegauss
 from scipy.special import erf, log_ndtr, ndtr, ndtri
 
 
-def _halton_unit(r, n):
-    primes = (2, 3, 5, 7, 11, 13)[:r]
-    out = np.empty((n, r))
-    for c, b in enumerate(primes):
-        idx = np.arange(1, n + 1) + 20
-        h = np.zeros(n)
-        f = 1.0 / b
-        i = idx.copy()
-        while i.max() > 0:
-            h += f * (i % b)
-            i //= b
-            f /= b
-        out[:, c] = h
-    return out
-
-
 def _gh_nodes(r, Q):
     # Cached: the rule depends on (r, Q) alone, and rebuilding it was most
     # of the cost of an ordinary call -- hermegauss(201) is an eigensolve

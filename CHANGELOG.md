@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `tests/test_no_tabulated_primes.py` sweeps every port's shipped source
+  for a literal table of Halton primes, the cause of #190, #233 and
+  #143, and checks that each port with Halton nodes still generates
+  them. The sweep found one table left: `_halton_unit` in
+  `winning/fastmvn.py` and its vendored twin, six primes and no callers.
+  It is deleted; no behaviour changes.
+
 ## 1.7.1 (2026-12-04)
 
 - The `fast` extra requires `fastrace>=0.3.0`. winning 1.7.0 accepted the
