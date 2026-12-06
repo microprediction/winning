@@ -1,0 +1,29 @@
+{
+  "parameters": {
+    "output": "research/fork_distillation/results",
+    "sizes": [
+      4,
+      8
+    ],
+    "seeds": [
+      101,
+      102,
+      103,
+      104,
+      105
+    ],
+    "epsilons": [
+      0.0001,
+      1e-08
+    ],
+    "steps": 240,
+    "rate": 0.2,
+    "weight": 1.0,
+    "points": 257,
+    "nodes": 41,
+    "draws": 131072
+  },
+  "python": "3.12.16",
+  "numpy": "2.3.5",
+  "scipy": "1.17.0"
+}

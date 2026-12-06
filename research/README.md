@@ -59,6 +59,7 @@ whose covariance is given (a Bayes net, a posterior, a simulation).
 | [`restriction/`](restriction) | Population shares when an alternative is withdrawn (`papers/thurstone_humans`) |
 | [`polysemy_pilot/`](polysemy_pilot) | Language-model choice under menu restriction (`papers/machine_preference`) |
 | [`preference_probit/`](preference_probit) | Correlated-probit reward likelihood for near-duplicate responses |
+| [`fork_distillation/`](fork_distillation) | Controlled fork-distillation tests: calibrated Gaussian restrictions, rare-preference recovery, and conditional-share versus head-to-head targets |
 | [`equilibrium/`](equilibrium), [`contest_design/`](contest_design), [`design/`](design) | Market clearing by inversion; contest and tournament design |
 | [`trex_race/`](trex_race) | Variable selection as a race against reference runners |
 
