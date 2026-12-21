@@ -26,7 +26,7 @@ def main():
             s=mu[i:i+100,None,:]+r.normal(size=(len(mu[i:i+100]),256,T+1))@L.T
             s=np.maximum(s,e[k+i:k+i+100].min(1)[:,None,None])
             s[np.arange(len(s)),:,w[k+i:k+i+100]]=e[k+i:k+i+100].min(1)[:,None]
-            s[:,:,obs]=e[k+i:k+i+100,None,obs]
+            s[:,:,obs]=e[k+i:k+i+100][:,None,obs]
             p.extend((abs(x[(s-h*x).argmin(2)]-x[w[k+i:k+i+100],None])>=.5).mean(1))
         m=HistGradientBoostingClassifier(max_iter=100).fit(X[:k],yt)
         q=m.predict_proba(X[k:])[:,1]
