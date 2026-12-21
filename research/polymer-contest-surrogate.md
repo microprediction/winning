@@ -25,3 +25,18 @@ This is a simplified polymer, not the original paper's detector or protocol. Spa
 The interesting question for the authors is whether a small conditional contest can preserve their large-avalanche precursor under the same information budget, even when it fails to reproduce microscopic avalanche statistics.
 
 Reproduce with the accompanying Python script (NumPy and scikit-learn).
+
+## Factor covariance ablation (executed follow-up)
+
+The accompanying polymer_factor_surrogate.py uses the same split and observations, seed 123 for simulation, and a single set of draws across forcing increments. Approximate residual covariance by VV^T + diag(D), retaining the leading r eigenvectors and the remaining marginal variances. Rank zero is the independent control. Results below report AUC / Brier on 5,000 held-out environments.
+
+| Rank | h=1 | h=3 | h=6 |
+|---:|---:|---:|---:|
+| 0 | .9226 / .03767 | .9294 / .06603 | .9313 / .09265 |
+| 2 | .9238 / .03635 | .9329 / .06416 | .9337 / .08960 |
+| 4 | .9227 / .03469 | .9316 / .06390 | .9346 / .08872 |
+| 8 | .9251 / .03437 | .9319 / .06390 | .9347 / .08873 |
+| 25 | .9210 / .03488 | .9314 / .06415 | .9348 / .08867 |
+| Boosting | .8849 / .04409 | .9201 / .06963 | .9258 / .09535 |
+
+Four factors essentially match full covariance in this pilot; independence costs modest Brier accuracy. This is covariance compression, not contestant compression. All 25 endpoints remain. Clipping introduces atoms and is not a Gaussian race; direct use of winning's Gaussian engine would require a different treatment of conditioning. No statistical equivalence claim is warranted from one split. The new script was executed locally with NumPy/scikit-learn. The earlier pilot table is historical; the table above is the independently rerun comparison with a different Monte Carlo stream.
