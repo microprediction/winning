@@ -6,21 +6,24 @@ https://github.com/CalculatedContent/WeightWatcher at
 weightwatcher/WW_sharp_mp.py and weightwatcher/WW_fit_backends.py are
 needed under --root. No pretrained weights or training data are used.
 
-python qk_control.py --root /path/to/WeightWatcher --workers 4
-python qk_control.py --root /path/to/WeightWatcher --zoom --out qk_zoom.csv
+python qk_control.py --root /path/to/WeightWatcher --workers 4 --out /tmp/new_results.csv
+python qk_control.py --root /path/to/WeightWatcher --zoom --out /tmp/new_zoom.csv
 """
 
 import os
 
 import argparse
-import csv
 import sys
 import types
 import importlib
 import hashlib
 from pathlib import Path
-from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
+
+if __package__:
+    from .run_log import run_batches
+else:
+    from run_log import run_batches
 
 # Limit BLAS per worker for scripts, without changing a test runner's environment.
 if not __package__:
@@ -143,7 +146,7 @@ def main():
         action="store_true",
         help="Use the finer grid and independent seeds starting at 1000",
     )
-    p.add_argument("--out", default=None)
+    p.add_argument("--out", type=Path)
     args = p.parse_args()
     if args.n <= 0 or args.n % 64 != 0 or args.seeds < 1:
         p.error("Require a positive multiple of 64 and positive seed count")
@@ -151,14 +154,8 @@ def main():
         raw = (Path(args.root) / "weightwatcher" / file).read_bytes()
         print(file, hashlib.sha256(raw).hexdigest(), flush=True)
     jobs = [(i + 1000 * int(args.zoom), args.n, args.root, args.zoom) for i in range(args.seeds)]
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        rows = [r for sub in pool.map(run_one, jobs) for r in sub]
-    with open(
-        args.out or ("qk_zoom.csv" if args.zoom else "qk_results.csv"), "w", newline=""
-    ) as h:
-        writer = csv.DictWriter(h, fieldnames=rows[0], lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+    out = args.out or Path("qk_zoom.csv" if args.zoom else "qk_results.csv")
+    rows = run_batches(run_one, jobs, out, args.workers)
     print("Largest absolute change in a logit", max(r["max_logit_error"] for r in rows))
     print(
         "sd  converged/all  median_alpha_all  median_alpha_converged  median_mle  closer_to_2/all  median_posterior_k  median_KS"

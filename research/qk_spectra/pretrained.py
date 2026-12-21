@@ -1,23 +1,20 @@
 """Balance stored projections in memory and compare both fits on the same spectra."""
 
 import argparse
-import csv
-import hashlib
-import json
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 if __package__:
+    from .download import MODELS, verify_slice
     from .qk_control import estimator, mle
+    from .run_log import run_batches
 else:
+    from download import MODELS, verify_slice
     from qk_control import estimator, mle
+    from run_log import run_batches
 
 import numpy as np
 from scipy.linalg import eigvalsh
 from scipy.linalg.blas import dsyrk
-
-HERE = Path(__file__).resolve().parent
-MODELS = json.loads((HERE / "models.json").read_text())
 
 
 def norms(w, arch):
@@ -39,7 +36,8 @@ def balance(q, k, arch):
         raise ValueError("Non-finite or zero group norm")
     d = np.sqrt(b / a)
     if arch == "transformer":
-        d = np.tile(d, (1, 2)).ravel()
+        # d has shape (heads, 32). Duplicate within each head before flattening.
+        d = np.concatenate((d, d), axis=1).ravel()
     return q * d[:, None], k / d[:, None], d
 
 
@@ -134,17 +132,15 @@ def one_layer(args):
     size = "340m" if "-340m-" in model else "1b"
     width = 1024 if size == "340m" else 2048
     rows = width if arch == "transformer" else width // 2
-    fit = estimator(root)
 
     def read(side):
         path = folder / f"{model}_{i:02}_{side}.f32"
         buf = path.read_bytes()
-        return (
-            np.frombuffer(buf, dtype="<f4").reshape(rows, width).astype(np.float64),
-            hashlib.sha256(buf).hexdigest(),
-        )
+        digest = verify_slice(path.name, buf, size)
+        return np.frombuffer(buf, dtype="<f4").reshape(rows, width).astype(np.float64), digest
 
     (q, qhash), (k, khash) = read("q"), read("k")
+    fit = estimator(root)
     qb, kb, d = balance(q, k, arch)
     diff = np.max(np.abs(norms(qb, arch) / norms(kb, arch) - 1))
     before = probe(q, k, arch, 10000 + i)
@@ -185,15 +181,8 @@ def main():
     args = ap.parse_args()
     models = [m for m in MODELS if ("-340m-" in m) == (args.size == "340m")]
     jobs = [(args.folder, args.root, m, i) for i in range(24) for m in models]
-    out = args.out or HERE / f"layers_{args.size}.csv"
-    with ProcessPoolExecutor(args.workers) as pool, out.open("w", newline="") as h:
-        for ix, rows in enumerate(pool.map(one_layer, jobs)):
-            if ix == 0:
-                writer = csv.DictWriter(h, fieldnames=list(rows[0]), lineterminator="\n")
-                writer.writeheader()
-            writer.writerows(rows)
-            h.flush()
-            print(ix + 1, len(jobs), jobs[ix][2:], flush=True)
+    out = args.out or args.folder / f"layers_{args.size}.csv"
+    run_batches(one_layer, jobs, out, args.workers)
 
 
 if __name__ == "__main__":

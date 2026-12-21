@@ -9,9 +9,38 @@ import struct
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 
 HERE = Path(__file__).resolve().parent
 MODELS = json.loads((HERE / "models.json").read_text())
+# Pin the filename-to-SHA256 mapping independently of any regenerated fit results.
+REFERENCE_SHA256 = {
+    "1b": "8a3d22a6887cafeda48881eafd5c50ebb15f0cdc35344f3fcf71b3d83e2b34bd",
+    "340m": "c9b57585e6782bfd4ebe552b66c7ad0b24dc95a312a7305023e0b1843ca4ab96",
+}
+
+
+@lru_cache(None)
+def pinned_digests(size):
+    middle = "340m-" if size == "340m" else ""
+    reference = {}
+    with (HERE / f"layers_{size}.csv").open() as f:
+        for row in csv.DictReader(f):
+            name = f"{row['arch']}-{middle}{row['opt']}_{int(row['layer']):02}_{row['role'].lower()}.f32"
+            if name in reference:
+                raise ValueError(f"Duplicate reference for {name}")
+            reference[name] = row["sha256"]
+    digest = hashlib.sha256(json.dumps(reference, sort_keys=True).encode()).hexdigest()
+    if digest != REFERENCE_SHA256[size]:
+        raise ValueError(f"Unexpected {size} digest reference. Restore the committed layer table.")
+    return reference
+
+
+def verify_slice(name, data, size):
+    digest = hashlib.sha256(data).hexdigest()
+    if pinned_digests(size)[name] != digest:
+        raise ValueError(f"Unexpected Q/K slice digest for {name}. Check the cache and revision.")
+    return digest
 
 
 def fetch(url, start, size):
@@ -80,13 +109,15 @@ def get_header(args):
 def save_one(spec):
     folder, model, layer, which, (url, start, size) = spec
     path = folder / f"{model}_{layer:02}_{which}.f32"
-    if not path.exists():
-        raw = fetch(url, start, size)
-        path.write_bytes(raw)
-    data = path.read_bytes()
+    cached = path.exists()
+    data = path.read_bytes() if cached else fetch(url, start, size)
     if len(data) != size:
         raise ValueError(f"Incorrect size for {path}")
-    return path.name, hashlib.sha256(data).hexdigest()
+    digest = verify_slice(path.name, data, "340m" if "-340m-" in model else "1b")
+    if not cached:
+        with path.open("xb") as f:
+            f.write(data)
+    return path.name, digest
 
 
 def main():
@@ -122,14 +153,7 @@ def main():
             print(len(checks), name, digest[:10], flush=True)
     if len(set(checks.values())) != len(jobs):
         raise ValueError("Repeated weight slice")
-    # Pin the observed bytes, including the resume path that reads an existing cache.
-    with (HERE / f"layers_{a.size}.csv").open() as f:
-        reference = {}
-        for row in csv.DictReader(f):
-            middle = "340m-" if a.size == "340m" else ""
-            name = f"{row['arch']}-{middle}{row['opt']}_{int(row['layer']):02}_{row['role'].lower()}.f32"
-            reference[name] = row["sha256"]
-    if reference != checks:
+    if pinned_digests(a.size) != checks:
         raise ValueError("Unexpected Q/K slice digest, check the cache and revisions")
     (a.folder / f"hashes_{a.size}.json").write_text(
         json.dumps(checks, indent=2, sort_keys=True) + "\n"

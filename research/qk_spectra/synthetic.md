@@ -41,11 +41,16 @@ An optimizer may select a particular parameterization even among equivalent func
 
 Use Python 3 with NumPy and SciPy. The plot also needs Matplotlib. The run used NumPy 2.3.5, SciPy 1.17.0 and Matplotlib 3.10.8. Run these commands from this research directory.
 
-    git clone https://github.com/CalculatedContent/WeightWatcher.git
-    git -C WeightWatcher checkout 8a82ea0e8c9e46c3f347499b74e16080ef19e474
-    python qk_control.py --root WeightWatcher --workers 4
-    python qk_control.py --root WeightWatcher --workers 4 --zoom --out qk_zoom.csv
-    python plot_qk.py
+    set -eu
+    work=$(mktemp -d)
+    git clone https://github.com/CalculatedContent/WeightWatcher.git "$work/ww"
+    git -C "$work/ww" checkout 8a82ea0e8c9e46c3f347499b74e16080ef19e474
+    python qk_control.py --root "$work/ww" --workers 4 --out "$work/qk_results.csv"
+    python qk_control.py --root "$work/ww" --workers 4 --zoom --out "$work/qk_zoom.csv"
+    script="$PWD/plot_qk.py"
+    (cd "$work" && python "$script")
+
+Each sweep logs and flushes completed seeds to its own `*.raw.csv`. The ordered output CSV is created only after a successful sweep. Use a fresh output path for each run.
 
 The script imports only WW_sharp_mp.py and WW_fit_backends.py from that checkout. It calls fit_sharp_mp on the complete squared singular values using the CPU backend, without trimming. This is the public Sharp MP survival-slope implementation. The exact analysis pipeline used in the post was unavailable. The comparator follows WWFit.fit_power_law_standard in WW_powerlaw.py, using the same spectrum with a KS-selected cutoff. The MLE was checked against the upstream class for the first two seeds of each sweep. The Sharp MP implementation also passed the upstream deterministic recovery examples at 1.6, 2.3 and 3.5.
 

@@ -53,15 +53,26 @@ The [manifest](models.json) pins the four 1B models to the [survey revisions](ht
 
 We downloaded only the Q/K float32 tensors by byte range. [1B layers](layers_1b.csv) and [340M layers](layers_340m.csv) retain every path, byte digest, scaling range, invariance check, fit status and error. For both phases we formed the smaller uncentered Gram matrix in float64 and took its full spectrum. We used [WeightWatcher’s CPU Sharp MP implementation](https://github.com/CalculatedContent/WeightWatcher/blob/8a82ea0e8c9e46c3f347499b74e16080ef19e474/weightwatcher/WW_sharp_mp.py), called Slope MP in the survey, and the same continuous MLE and KS cutoff search as [WWFit](https://github.com/CalculatedContent/WeightWatcher/blob/8a82ea0e8c9e46c3f347499b74e16080ef19e474/weightwatcher/WW_powerlaw.py). Both use a relative numerical threshold of $10^{-12}$. Following the [survey rule](https://github.com/CalculatedContent/rg_optimizers/blob/16ac1b47a6fc12e233516c291e929dc1aa40593b/experiments/ww17_spectra/fit.py), retain finite fits with Slope MP convergence, at least one posterior-selected mode and at least ten eigenvalues at or above the larger of the fitted onset and upper MP edge. For descriptive log-survival RMSE, also impose the MLE cutoff, require at least ten observations and use midpoint ranks without refitting.
 
-[The audit](audit_1b.csv) compares all 192 original spectra against Martin’s archived arrays. The largest absolute eigenvalue difference divided by the largest eigenvalue of its matrix was $7.53\times10^{-15}$ or less. MLE exponents agreed within $1.16\times10^{-13}$. For Slope MP the median absolute difference was $1.06\times10^{-8}$ and the largest was 0.0136. One convergence flag differed. The Muon Transformer++ layer 16 query converged locally on the recomputed spectrum and failed on the archived spectrum, reproducing the published flag on replay. Its balanced fit failed too, so it never enters the common comparison.
+### Reproducing the 1B estimates
+
+[The audit](audit_1b.csv) compares all 192 original spectra with Martin’s archived arrays. The largest absolute eigenvalue difference divided by the largest eigenvalue of its matrix was $7.53\times10^{-15}$ or less. MLE exponents agreed within $1.16\times10^{-13}$. Small differences between spectra can produce much larger differences between Slope MP fits.
+
+* **Slope estimates.** The median absolute difference was $1.06\times10^{-8}$. Six differences exceeded the existing replay threshold of 0.0001, all in Transformer++. The largest was 0.01358 on the Muon layer 4 query. Three of the six entered the matched comparison.
+* **Eligibility.** Only the Muon layer 16 query changed eligibility. Its local fit converged on the recomputed spectrum and failed on the archived spectrum. Its balanced fit also failed, so it drops out either way.
+* **Replays.** We refit the archived eigenvalues whenever eligibility changed or the slope difference exceeded 0.0001. Five of those six fits matched the archived estimate within $1.35\times10^{-10}$. The AdamW layer 0 query still differed by 0.00178. Neither fit converged on that projection. The source of that residual discrepancy is unresolved. Blank replay fields denote projections for which the rule required no replay.
+
+Substituting the archived raw Slope MP estimates and eligibility for all 192 rows leaves the same 38 Transformer++ and 45 GLA projections. The raw Muon-minus-AdamW gaps change from −0.552417 to −0.552163 and from +1.549052 to +1.549053 respectively. The balanced gaps stay fixed.
 
 ## Reproduce
 
 Run from this folder. Python 3.12, NumPy 2.3.5, SciPy 1.17.0 and Matplotlib 3.10.8 were used. Recompute the tables and charts directly from the committed rows with `python summary.py`, `python plot_balance.py` and `python plot_qk.py`. Run `python -m pytest -q tests_experiments/test_qk_spectra.py` from the repository root for the offline checks.
 
-For a fresh run, allow about 3 GiB outside the repository for tensor slices. The downloader uses curl with HTTP range support and verifies all slice digests against the committed CSVs. The fitting script checks the two upstream CPU source files and needs no torch install.
+For a fresh run, allow about 3 GiB outside the repository for tensor slices. The downloader uses curl with HTTP range support. The downloader, fitter and audit each check the actual bytes they use against the committed slice digests. A separate checksum pins the filename-to-digest mapping for each size. The fitting script checks the two upstream CPU source files and needs no torch install.
+
+Each fit, synthetic sweep and audit creates a fresh `*.raw.csv` log beside its output. Workers can finish out of order. The parent flushes each batch on arrival and creates a separate ordered CSV only after all workers succeed. Existing output tables are protected. Choose a new directory or a new `--out` filename for a rerun. By default the fitter and audit put their tables in the cache directory.
 
 ```sh
+set -eu
 work=$(mktemp -d)
 git clone https://github.com/CalculatedContent/WeightWatcher.git "$work/ww"
 git -C "$work/ww" checkout 8a82ea0e8c9e46c3f347499b74e16080ef19e474
@@ -73,8 +84,11 @@ done
 python summary.py --folder "$work"
 ```
 
-To audit the committed 1B rows against the original survey, use the same cache and a checkout of [rg_optimizers at 16ac1b4](https://github.com/CalculatedContent/rg_optimizers/tree/16ac1b47a6fc12e233516c291e929dc1aa40593b/experiments/ww17_spectra/results) with the published spectra present.
+To audit the fresh 1B rows against the original survey, use the same cache and a checkout of [rg_optimizers at 16ac1b4](https://github.com/CalculatedContent/rg_optimizers/tree/16ac1b47a6fc12e233516c291e929dc1aa40593b/experiments/ww17_spectra/results) with the published spectra present.
 
 ```sh
-python audit.py "$work/cache" /path/to/rg_optimizers/experiments/ww17_spectra/results --root "$work/ww"
+python audit.py "$work/cache" /path/to/rg_optimizers/experiments/ww17_spectra/results --root "$work/ww" \
+    --layers "$work/layers_1b.csv" --out "$work/audit_1b.csv"
 ```
+
+Omit `--layers` to audit the committed 1B table instead.
