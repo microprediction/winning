@@ -206,25 +206,31 @@ def test_audit_separates_slope_eligibility_and_replay():
             check["role"],
         )
         slope = float(check["original_slope"])
-        delta = abs(float(row["raw_slope"]) - slope)
+        local_slope = float(row["raw_slope"])
+        assert float(check["local_slope"]) == local_slope
+        assert check["local_eligible"] == row["raw_eligible"]
+        assert check["balanced_eligible"] == row["balanced_eligible"]
+        delta = abs(local_slope - slope)
         change = row["raw_eligible"] != check["original_eligible"]
         assert float(check["slope_abs_error"]) == pytest.approx(delta, abs=1e-14)
         assert check["slope_mismatch"] == str(delta > audit.SLOPE_TOL)
         assert check["eligibility_mismatch"] == str(change)
-        if change or delta > audit.SLOPE_TOL:
-            err = abs(float(check["archive_replay"]) - slope)
-            assert float(check["replay_abs_error"]) == pytest.approx(err, abs=1e-14)
-            assert check["replay_mismatch"] == str(err > audit.SLOPE_TOL)
-        else:
-            assert (
-                check["archive_replay"]
-                == check["replay_abs_error"]
-                == check["replay_mismatch"]
-                == ""
-            )
+        for col, prefix, ref in (
+            ("archive_replay", "", slope),
+            ("local_replay", "local_", local_slope),
+        ):
+            err_col = prefix + "replay_abs_error"
+            mismatch = prefix + "replay_mismatch"
+            if change or delta > audit.SLOPE_TOL:
+                err = abs(float(check[col]) - ref)
+                assert float(check[err_col]) == pytest.approx(err, abs=1e-14)
+                assert check[mismatch] == str(err > audit.SLOPE_TOL)
+            else:
+                assert check[col] == check[err_col] == check[mismatch] == ""
     assert sum(r["slope_mismatch"] == "True" for r in checks) == 6
     assert sum(r["eligibility_mismatch"] == "True" for r in checks) == 1
     assert sum(r["replay_mismatch"] == "True" for r in checks) == 1
+    assert sum(r["local_replay_mismatch"] == "True" for r in checks) == 0
 
     # Replacing the raw estimates and flags must preserve the headline comparison.
     archived = [
@@ -232,6 +238,12 @@ def test_audit_separates_slope_eligibility_and_replay():
         for r, c in zip(rows, checks)
     ]
     for local, archive in zip(paired_rows(rows), paired_rows(archived)):
+        if (local["arch"], local["role"], local["method"]) == ("transformer", "KQ", "slope"):
+            if local["sample"] == "raw":
+                assert (local["n"], archive["n"]) == (42, 41)
+                assert set(local["layers"].split()) - set(archive["layers"].split()) == {"Q16"}
+            elif local["sample"] == "common":
+                assert local["n"] == 38 and "Q16" not in local["layers"].split()
         if local["sample"] == "common" and local["role"] == "KQ" and local["method"] == "slope":
             assert local["layers"] == archive["layers"]
             assert round(local["gap"], 3) == round(archive["gap"], 3)

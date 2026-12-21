@@ -38,31 +38,28 @@ def compare(args):
     spec_error = np.max(abs(spec - x)) / x[-1]
     mle_error = abs(float(local["raw_ww"]) - float(original["ww_alpha"]))
     original_slope = float(original["slope_alpha"])
-    slope_error = abs(float(local["raw_slope"]) - original_slope)
+    local_slope = float(local["raw_slope"])
+    slope_error = abs(local_slope - original_slope)
     if not np.isfinite([spec_error, mle_error, slope_error]).all():
         raise ValueError(f"Nonfinite audit comparison for {path.name}")
     changed = local["raw_eligible"] != original["paired"]
     slope_mismatch = slope_error > SLOPE_TOL
     replay = replay_error = replay_mismatch = ""
+    local_replay = local_replay_error = local_replay_mismatch = ""
     if changed or slope_mismatch:
-        f = estimator(root)(x, w.shape)
+        # Tiny differences in the eigenvalues can change the fitted solution.
+        # Check each reported fit on its own input, including the local Gram spectrum.
+        fit = estimator(root)
+        f = fit(x, w.shape)
+        local_fit = fit(spec, w.shape)
         replay = float(f["alpha"])
         replay_error = abs(replay - original_slope)
-        if not np.isfinite(replay_error):
-            raise ValueError(f"Nonfinite archive replay for {path.name}")
+        local_replay = float(local_fit["alpha"])
+        local_replay_error = abs(local_replay - local_slope)
+        if not np.isfinite([replay_error, local_replay_error]).all():
+            raise ValueError(f"Nonfinite replay for {path.name}")
         replay_mismatch = replay_error > SLOPE_TOL
-        print(
-            key,
-            layer,
-            local["role"],
-            original["slope_alpha"],
-            replay,
-            local["raw_slope"],
-            original["slope_status"],
-            f["converged"],
-            local["raw_converged"],
-            flush=True,
-        )
+        local_replay_mismatch = local_replay_error > SLOPE_TOL
     return dict(
         key=key,
         layer=layer,
@@ -70,13 +67,19 @@ def compare(args):
         spectrum_relative_max=spec_error,
         mle_abs_error=mle_error,
         original_slope=original_slope,
+        local_slope=local_slope,
         slope_abs_error=slope_error,
         slope_mismatch=slope_mismatch,
         original_eligible=original["paired"],
+        local_eligible=local["raw_eligible"],
+        balanced_eligible=local["balanced_eligible"],
         eligibility_mismatch=changed,
         archive_replay=replay,
         replay_abs_error=replay_error,
         replay_mismatch=replay_mismatch,
+        local_replay=local_replay,
+        local_replay_abs_error=local_replay_error,
+        local_replay_mismatch=local_replay_mismatch,
     )
 
 
@@ -113,8 +116,13 @@ def main():
     print("Eligibility mismatches", sum(r["eligibility_mismatch"] for r in rows))
     print(f"Slope errors above {SLOPE_TOL}", sum(r["slope_mismatch"] for r in rows))
     replays = [r for r in rows if r["archive_replay"] != ""]
-    count = sum(r["replay_mismatch"] for r in replays)
-    print(f"Replay errors above {SLOPE_TOL}", count, "of", len(replays))
+    for source, field in (("Archive", "replay_mismatch"), ("Local", "local_replay_mismatch")):
+        print(
+            f"{source} replay errors above {SLOPE_TOL}",
+            sum(r[field] for r in replays),
+            "of",
+            len(replays),
+        )
 
 
 if __name__ == "__main__":
