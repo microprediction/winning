@@ -1,0 +1,34 @@
+{
+  "gla-340m-adamw": {
+    "repo": "OpenRaiser/fwe_gla_340m_adamw_lr1e_3_b1_0_9_b2_0_99_eps_1e_15",
+    "revision": "ed94203418193c44de2c4608a8ff7db21217dd2d"
+  },
+  "gla-340m-muon": {
+    "repo": "OpenRaiser/fwe_gla_340m_muon_lr5e_3_b1_0_9_b2_0_95_eps_1e_15",
+    "revision": "5e88880b200ab1ab84a30714489b2b55957b6817"
+  },
+  "gla-adamw": {
+    "repo": "OpenRaiser/fwe_gla_1b_adamw_lr1e_3_b1_0_9_b2_0_99_eps_1e_15",
+    "revision": "436d2386f7b7ef0968c2e3305df5533897f5243d"
+  },
+  "gla-muon": {
+    "repo": "OpenRaiser/fwe_gla_1b_muon_lr3e_3_b1_0_9_b2_0_95_eps_1e_15",
+    "revision": "17930850a107ada864702887b202ef57c9230206"
+  },
+  "transformer-340m-adamw": {
+    "repo": "OpenRaiser/fwe_transformer_340m_adamw_lr1e_3_b1_0_9_b2_0_99_eps_1e_15",
+    "revision": "3c2bdef7101ed87d2d5529f0cf650cfcea3f277c"
+  },
+  "transformer-340m-muon": {
+    "repo": "OpenRaiser/fwe_transformer_340m_muon_lr5e_3_b1_0_9_b2_0_95_eps_1e_15",
+    "revision": "53f413b5249182f7eae6511fe1edddb99d9a100c"
+  },
+  "transformer-adamw": {
+    "repo": "OpenRaiser/fwe_transformer_1b_adamw_lr1e_3_b1_0_9_b2_0_99_eps_1e_15",
+    "revision": "98f925769456378161dd6362451517cc4bb3b316"
+  },
+  "transformer-muon": {
+    "repo": "OpenRaiser/fwe_transformer_1b_muon_lr3e_3_b1_0_9_b2_0_95_eps_1e_15",
+    "revision": "50bbe18179575db99f179d77923524df749ec937"
+  }
+}

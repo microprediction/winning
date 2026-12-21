@@ -21,6 +21,7 @@ The Gaussian race as a network output layer, trained or fitted post hoc.
 | [`experiments/`](experiments) exp27, 28, 32, 34, 39 | Identities, operator benchmark, frozen-feature heads, temperature-softmax bias, simulated heteroscedastic head |
 | [`recalibration/`](recalibration) | Post-hoc covariance fitted to a frozen classifier's winners |
 | [`applications/probit_output_layer.md`](applications/probit_output_layer.md), [`applications/ml-systems.md`](applications/ml-systems.md) | The case for the layer, the throughput obstacle, the small-label-set test |
+| [`qk_spectra/`](qk_spectra) | Attention spectra under reciprocal Q/K rescaling and norm balancing in matched AdamW and Muon checkpoints |
 | [`watermark_races/`](watermark_races) | Queued: race likelihood for language-model watermark detection |
 
 ## The win node: argmax of a model that already exists
